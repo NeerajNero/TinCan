@@ -26,7 +26,7 @@ export function KeyboardHarness() {
       </Card>
       <Card className="flex flex-col gap-3" data-testid="word">
         <p className="text-xs text-muted">Daily word · {typed || "…"}</p>
-        <LetterKeyboard withActions label="Keyboard" states={{ s: "correct", t: "present", r: "absent" }} onKey={(k) => setTyped((t) => (k === "back" ? t.slice(0, -1) : k === "enter" ? "" : (t + k).slice(0, 5)))} />
+        <LetterKeyboard withActions label="Keyboard" states={{ s: "correct", t: "present", r: "absent" }} counts={{ s: 2, t: 3 }} onKey={(k) => setTyped((t) => (k === "back" ? t.slice(0, -1) : k === "enter" ? "" : (t + k).slice(0, 5)))} />
       </Card>
     </div>
   );

@@ -3,6 +3,7 @@
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
 ## 2026-12-19
+- **feat: daily word repeated-letter badge**. Once a letter is found (green or yellow) and the answer holds it more than once, its key shows a small "×2" / "×3" (`lib/wordle.repeatedLetters` → the new optional `counts` prop of `LetterKeyboard`, also in the key's accessible name). Nothing shows before the letter is found; tile colouring was already right for repeats and is unchanged. How-to step, `tests/unit/wordle.test.ts` and the keyboard e2e spec updated.
 - **security: Next.js 16.4.5**. `next` and `eslint-config-next` 16.4.1 → 16.4.5, the first 16.x release that patches the advisories affecting 16.4.1 (GHSA-f3mh-rxg3-f5g2, GHSA-7qx7-33qx-rqx2, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf, GHSA-vc7v-qv4w-wrv8, GHSA-mfr8-8qww-v76h).
 - **fix: a bad service account no longer looks like a 401**. `lib/server/guard` starts Firebase Admin outside the token check, so a missing or malformed `FIREBASE_SERVICE_ACCOUNT` answers 500 `server_misconfigured` (logged with the fix) instead of 401, and the sign-in screen names the variable and the base64 format. Covered by `tests/unit/guard.test.ts`. README gained the PowerShell command for encoding the key.
 

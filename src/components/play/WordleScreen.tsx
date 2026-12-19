@@ -22,7 +22,7 @@ import { haptic } from "@/lib/haptics";
 import { readPref, writePref } from "@/lib/localPref";
 import { notify } from "@/lib/notify";
 import { definitionHeading, fetchDefinition, type WordDefinition } from "@/lib/wordDefinitions";
-import { isAllowedGuess, keyboardStates, MAX_GUESSES, shareText, WORD_LEN, wordFor } from "@/lib/wordle";
+import { isAllowedGuess, keyboardStates, MAX_GUESSES, repeatedLetters, shareText, WORD_LEN, wordFor } from "@/lib/wordle";
 import { bothFinished, guessCount, iRecordWordle, wordleDayWinner, type WordleDay } from "@/lib/wordleResults";
 
 export function WordleScreen() {
@@ -147,7 +147,7 @@ export function WordleScreen() {
   return (
     <GameScreen
       header={<SubHeader help="word" emoji="🟩" title="Daily word" back="/play" screenName="Daily word" invite={{ activity: "word", route: "/play/word", label: "the Daily word" }} />}
-      dock={mine !== undefined ? <LetterKeyboard withActions label="Keyboard" states={keyStates} onKey={onKey} disabled={done} /> : undefined}
+      dock={mine !== undefined ? <LetterKeyboard withActions label="Keyboard" states={keyStates} counts={repeatedLetters(guesses, answer)} onKey={onKey} disabled={done} /> : undefined}
       collapsible={mine !== undefined ? { key: "word", roundActive: !done } : undefined}
     >
       {mine === undefined && <Card className="py-8 text-center text-muted">Loading…</Card>}

@@ -120,7 +120,7 @@ export const HOWTO: Record<HowToKey, HowTo> = {
   word: {
     title: "Daily word",
     label: "Same word for both · 6 tries",
-    steps: ["🔤 One five-letter word a day, the same for both of you", "🟩 Green: right letter, right spot · 🟨 yellow: wrong spot", "6️⃣ Six guesses on your own — no peeking (Invite nudges them to play)", "🏆 Both finished? Fewer guesses wins · tap “What does it mean?”"],
+    steps: ["🔤 One five-letter word a day, the same for both of you", "🟩 Green: right letter, right spot · 🟨 yellow: wrong spot", "6️⃣ Six guesses each · ×2 on a key you’ve found: that letter is in there twice", "🏆 Both finished? Fewer guesses wins · tap “What does it mean?”"],
     tip: "Share my grid posts it to chat. The keys tuck away when you finish; ⌄ hides, ⌨️ shows.",
   },
   twenty: {

@@ -58,6 +58,20 @@ export function keyboardStates(guesses: string[], answer: string): Record<string
   return out;
 }
 
+/**
+ * Letters the player has already found (green or yellow) that the answer holds
+ * more than once, with how many: the keyboard's "×2" badge. A letter not found
+ * yet is never listed, so the badge gives nothing away before that.
+ */
+export function repeatedLetters(guesses: string[], answer: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [ch, state] of Object.entries(keyboardStates(guesses, answer))) {
+    const count = answer.toLowerCase().split(ch).length - 1;
+    if (state !== "absent" && count > 1) out[ch] = count;
+  }
+  return out;
+}
+
 export const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
 /** Puzzle numbers count from the day the daily word shipped. */

@@ -25,6 +25,15 @@ for (const width of [360, 320]) {
         expect(r.width, `${name}: every key has width`).toBeGreaterThan(0);
       }
     }
+    // The repeated-letter badge stays inside its key.
+    const badge = page.locator('[data-key-count="s"]');
+    await expect(badge).toHaveText("×2");
+    const inside = await badge.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const k = el.closest("button")!.getBoundingClientRect();
+      return b.left >= k.left && b.right <= k.right && b.top >= k.top && b.bottom <= k.bottom;
+    });
+    expect(inside, "the ×2 badge fits its key").toBe(true);
     const doc = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(doc.scroll, "the page has no horizontal overflow").toBeLessThanOrEqual(doc.client);
     // A used Hangman key is disabled; a fresh one still takes a tap.

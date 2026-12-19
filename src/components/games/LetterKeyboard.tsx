@@ -16,8 +16,9 @@ import { KEY_ROWS, type LetterState } from "@/lib/wordle";
  * `states`: a letter's colour (correct / present / absent); anything else is
  * unused. `isDisabled(letter)` greys a key out and ignores taps; `pending` pulses
  * the key whose tap is in flight; `withActions` adds Enter and Backspace.
+ * `counts`: letters to badge "×2" / "×3" (the daily word's repeated letters).
  */
-export function LetterKeyboard({ states, onKey, isDisabled, pending = null, disabled = false, withActions = false, label = "Letters", keyLabel = (k) => k }: { states: Partial<Record<string, LetterState>>; onKey: (key: string) => void; isDisabled?: (letter: string) => boolean; pending?: string | null; disabled?: boolean; withActions?: boolean; label?: string; keyLabel?: (letter: string) => string }) {
+export function LetterKeyboard({ states, counts, onKey, isDisabled, pending = null, disabled = false, withActions = false, label = "Letters", keyLabel = (k) => k }: { states: Partial<Record<string, LetterState>>; counts?: Partial<Record<string, number>>; onKey: (key: string) => void; isDisabled?: (letter: string) => boolean; pending?: string | null; disabled?: boolean; withActions?: boolean; label?: string; keyLabel?: (letter: string) => string }) {
   const keyClass = "grid h-12 min-w-0 place-items-center rounded-lg text-sm font-bold uppercase disabled:opacity-40 disabled:saturate-50";
   return (
     <div role="group" aria-label={label} className="grid w-full gap-x-1 gap-y-1.5" style={{ gridTemplateColumns: "repeat(20, minmax(0, 1fr))" }}>
@@ -30,6 +31,7 @@ export function LetterKeyboard({ states, onKey, isDisabled, pending = null, disa
           const first = j === 0;
           const last = j === letters.length - 1;
           const state = states[k];
+          const count = counts?.[k];
           const off = disabled || Boolean(isDisabled?.(k));
           return (
             <span key={k} className="contents">
@@ -42,11 +44,16 @@ export function LetterKeyboard({ states, onKey, isDisabled, pending = null, disa
                 click
                 onClick={() => onKey(k)}
                 disabled={off}
-                aria-label={keyLabel(k)}
-                className={cn(keyClass, state ? TILE[state] : "bg-surface-2", pending === k && "animate-pulse")}
+                aria-label={count ? `${keyLabel(k)}, in the word ${count} times` : keyLabel(k)}
+                className={cn(keyClass, "relative", state ? TILE[state] : "bg-surface-2", pending === k && "animate-pulse")}
                 style={{ gridColumn: `${start + (withActions && i === 2 ? 3 : 0) + j * 2} / span 2` }}
               >
                 {k}
+                {count && (
+                  <span aria-hidden data-key-count={k} className="absolute top-0.5 right-0.5 rounded bg-black/55 px-0.5 text-[10px] leading-3 font-bold text-white normal-case">
+                    ×{count}
+                  </span>
+                )}
               </Pressable>
               {withActions && i === 2 && last && (
                 <Pressable click onClick={() => onKey("back")} disabled={disabled} aria-label="Backspace" className={cn(keyClass, "bg-surface-2 px-0")} style={{ gridColumn: `${start + 3 + letters.length * 2} / span 3` }}>

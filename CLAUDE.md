@@ -567,7 +567,8 @@ Every trivia question also carries an `explanation`. Word definitions are static
 - **Know-me quiz**: author writes questions about themselves with the right answer + decoys;
   friend takes it; score + reveal; both directions.
 - **Daily word**: same 5-letter word for both (deterministic by dateKey); independent 6-guess
-  games. After finishing, "Share my grid to chat" posts a normal text message "Tincan word #N k/6"
+  games. A found letter (green / yellow) that the answer holds more than once gets a "×2" / "×3" badge on its key,
+  never before it is found. After finishing, "Share my grid to chat" posts a normal text message "Tincan word #N k/6"
   plus the 🟩🟨⬛ grid (one row per guess, X/6 unsolved; `#N` counts from 2026-10-17) and sends the
   message push; once per day per device. After both finish, grids are compared and a 🏆 goes to fewer guesses. The day is then
   settled once by the later finisher: `gameResults/word-{dateKey}` (create-once), `pair.records.word`
