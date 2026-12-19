@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStatus("error");
         setError(
           err instanceof Error && err.message === "server_misconfigured"
-            ? "The server can't verify sign-ins yet — FIREBASE_SERVICE_ACCOUNT or ALLOWED_EMAILS is missing."
+            ? "The server can't verify sign-ins yet — FIREBASE_SERVICE_ACCOUNT is missing or isn't the base64 of the service-account JSON."
             : "Couldn't check who you are. Try again in a moment.",
         );
       }

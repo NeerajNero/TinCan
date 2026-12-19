@@ -61,9 +61,16 @@ export function errorResponse(err: unknown, route: RouteKey) {
 async function requireCaller(req: Request, checkRevoked = true): Promise<Caller> {
   const idToken = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   if (!idToken) throw new GuardError(401, "unauthorized", "missing bearer");
+  // Outside the token check: a bad service account is our setup problem, not the caller's (a 401 would hide it).
+  let auth;
+  try {
+    auth = adminAuth();
+  } catch (e) {
+    throw new GuardError(500, "server_misconfigured", `Firebase Admin init failed (${(e as Error).name}): check that FIREBASE_SERVICE_ACCOUNT is the base64 of the service-account JSON`);
+  }
   let token;
   try {
-    token = await adminAuth().verifyIdToken(idToken, checkRevoked);
+    token = await auth.verifyIdToken(idToken, checkRevoked);
   } catch (e) {
     throw new GuardError(401, "unauthorized", `token rejected: ${(e as Error).message}`);
   }

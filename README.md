@@ -33,7 +33,7 @@ You need a Google account for each of the two people, plus free accounts on Fire
 - [ ] **Realtime Database** → create (locked mode is fine; this repo deploys the rules). Singapore (`asia-southeast1`) suits South and Southeast Asia.
 - [ ] **Cloud Messaging** → Web Push certificates → Generate key pair. This is `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
 - [ ] Project settings → General → add a **Web app** and copy its config into the `NEXT_PUBLIC_FIREBASE_*` variables.
-- [ ] Project settings → Service accounts → Generate new private key. Base64 it on one line (`base64 -i sa.json | tr -d '\n'`). This is `FIREBASE_SERVICE_ACCOUNT`. Delete the JSON file afterwards.
+- [ ] Project settings → Service accounts → Generate new private key. Base64 it on one line (`base64 -i sa.json | tr -d '\n'`; PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\sa.json"))`). This is `FIREBASE_SERVICE_ACCOUNT`. Delete the JSON file afterwards.
 - [ ] Never enable Cloud Functions, Storage or Extensions. The app doesn't use them, and they need the paid Blaze plan.
 
 ### 2. Restrict the browser API key (Google Cloud)

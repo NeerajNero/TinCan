@@ -7,7 +7,7 @@ All routes live in `src/app/api/*/route.ts`. Every authenticated route goes thro
 3. Applies an in-memory token bucket per uid per route, and for costly routes a Firestore daily cap in admin-only `quota/{uid}_{day}`.
 4. `readJson(req, schema)` enforces a 16 KB body limit and a `.strict()` zod schema.
 
-Errors go back as `{ error: "<code>" }` with 400/401/403/413/429/500; details are only logged server-side. Clients call these through `lib/api.authedFetch(path, init)` which attaches the token.
+Errors go back as `{ error: "<code>" }` with 400/401/403/413/429/500; details are only logged server-side. When Firebase Admin can't start (a missing or malformed `FIREBASE_SERVICE_ACCOUNT`) every guarded route answers 500 `server_misconfigured`, and the sign-in screen says so; a 401 always means the token itself was rejected. Clients call these through `lib/api.authedFetch(path, init)` which attaches the token.
 
 | Route | Guard key | Bucket (cap / refill per s) | Daily cap | Body | Returns |
 | --- | --- | --- | --- | --- | --- |
