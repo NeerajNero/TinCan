@@ -106,7 +106,7 @@ into one row. There is no swipe-down gesture and no top-anchored panel.
 - Snap takeover (phase 27b): we don't rely on push, the app is opened deliberately. On open (and on resume), when
   now ≥ `pair.snap.todayAt`, my entry for today doesn't exist and this device hasn't dismissed today's prompt
   (localStorage `tincan:snap-dismissed` = dateKey), a full-screen Snap takeover covers Home with a 2-minute
-  countdown from the moment it appears; posting inside it marks `onTime: true`, after it `later: true`. "Not now"
+  countdown from the moment it appears; a photo taken inside it marks `onTime: true`, after it `later: true`. "Not now"
   dismisses for the day and leaves the card's "Post today's snap". The friend's blur rule and the streak are unchanged.
 - There is no "while you were away" digest card (removed 2026-11-03): the Notifications inbox under the bell is the
   one place for what happened while the app was closed. The morning-digest push (`lib/digest`) is unchanged.
@@ -476,11 +476,19 @@ Every trivia question also carries an `explanation`. Word definitions are static
 ## Feature specs (brief)
 - **Daily question**: index = days since epoch in ROOM_TZ mod list length. Reveal friend's answer
   after mine; push when friend answers. History in Memories.
-- **Daily snap** (phase 27, `/snap`): camera-first (`<input type="file" accept="image/*" capture="environment">`
-  opened on arrival where the browser allows it, else the big "Open camera" button), "Flip to selfie"
-  (`capture="user"`), "Choose from gallery"; preview with Retake, a 60-char caption and Post (`SnapCapture`, shared
-  with the Home takeover); a 2-minute countdown — from the takeover's appearance, or from the minute when `/snap` is
-  opened directly — inside which a post is `onTime`, after which Post still works and marks `later`. Compress (1080 px, ~0.3 MB) → signed
+- **Daily snap** (phase 27, `/snap`): camera-first, with Tincan's own live camera (`SnapCapture`, shared with the
+  Home takeover; `SnapCamera` loads lazily and starts by itself): a 3:4 picture, eight looks (Original, Warm, Cool, Faded
+  film, Black and white, Sepia, Vivid, Dreamy) by swiping the picture or tapping a name, shutter, front / back, self-timer
+  off / 3 s / 10 s, a flashlight button only where the device reports one, a white-screen light for selfies. Selfies are
+  saved as mirrored on screen. One filter string per look (`lib/media/filters.ts`) drives the CSS preview and the canvas
+  that saves the photo, so they match; no WebGL; without canvas filters only Original is offered. The camera is released
+  when the app is hidden, the screen closes or a photo is taken. After the shot: the look can still change, Retake, a
+  60-char caption, Post. "Choose from gallery" offers the same looks (whole photo, EXIF rotation applied). If the camera
+  is refused or fails: a short reason, then the phone's camera (`<input capture>`: "Open camera", "Flip to selfie"), the
+  gallery and "Try the live camera again". A 2-minute countdown, always on screen — from the takeover's appearance, or
+  from the minute when `/snap` is opened directly. On time is decided by the moment the shutter was pressed (the press,
+  not the capture, with the self-timer) or the photo was picked, never by when the upload ends: inside the two minutes
+  `onTime`, after them Post still works and marks `later`; Retake starts over. Compress (1080 px, ~0.3 MB) → signed
   upload to `tincan/snaps` → write `snaps/{dateKey}/entries/{me}` → merge my keys into `snaps/{dateKey}`. Before
   posting the friend's snap is a blurred placeholder ("post yours to see it", never fetched: the rule refuses it);
   after posting both snaps sit side by side with captions, times, a "later" tag and "Save to memories" (a `sharedAsset`
@@ -903,6 +911,9 @@ E2E_HARNESS=                         # tests only: 1 serves /e2e/* harness pages
     (+ `scripts/cleanup-plan.mjs`); added Upcoming: `events/*` merged with milestones, festivals and trips into a
     day-grouped agenda, "Mark busy", countdown events with a mirrored `pair.nextCountdown`, one shared countdown
     selector for Plan's hero and Home's card, the `event-added` push / inbox row.
+30. ✅ **Snap camera** (commits "snap: camera access and Camera check", "snap: live camera with looks") — the in-app camera
+    with eight looks for the daily snap, on-time judged by the shutter, Camera check in More. Stickers and photo booth
+    are not built yet.
 26. ✅ **Game input feel** (commit "phase 26") — the `GameScreen` composite (header, fitted content, docked input) on the
     board games, daily word, Hangman, trivia, 20 Questions, decks and Pictionary; `Pressable` keys and options with
     haptics and key-clicks; tile pop and colour fades; the boards spec extended with the daily word and Hangman at six

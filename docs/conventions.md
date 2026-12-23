@@ -41,6 +41,10 @@ Errors: fire-and-forget promises end in `.catch(swallow)`; anything shown to the
 - The document is locked. New full-screen pages outside the shell use `screen-fixed` (and `justify-center-safe` if centred, so tall content isn't cut off at the top). Inside the shell, never use `h-dvh`/`min-h-dvh`; fill with `flex-1 min-h-0`.
 - Focus programmatically with `focusNoScroll(el)` and on mount with `ref={autoFocusRef}`; `Input`'s `autoFocus` already does this.
 
+## Camera
+
+`getUserMedia` for video goes through `lib/media/camera.createCamera()` only: start it in one effect and call `stop()` in its cleanup, keyed on `useVisible()`, so a hidden or closed screen never holds the camera. Anything that changes how a photo looks lives in `lib/media/filters.ts` as size-independent filters or in `drawOverlay`, so the preview and the saved photo stay the same picture.
+
 ## App header (the header slot pattern)
 
 There is one header, `components/app-header.tsx`, mounted once by `AppShell` above the scrolling `<main>` (fixed 56 px + the top safe-area inset, the theme background, never animated or remounted). Pages never render a header of their own; they *declare* one:

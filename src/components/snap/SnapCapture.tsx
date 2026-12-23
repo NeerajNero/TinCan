@@ -1,80 +1,122 @@
 "use client";
 
 import { Camera, Images, RefreshCw, SwitchCamera } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 
+import type { SelfTimer } from "@/components/snap/SnapCamera";
+import { LookOverlay, LookStrip, useLookSwipe } from "@/components/snap/SnapLooks";
 import { useToast } from "@/components/toast/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { Input } from "@/components/ui/Input";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { postSnap } from "@/lib/db/snaps";
 import { haptic } from "@/lib/haptics";
+import { CAMERA_FAILURE_TEXT, type CameraFacing, type CameraFailure } from "@/lib/media/camera";
 import { compressImage } from "@/lib/media/compress";
+import { availableLooks, lookById, supportsCanvasFilter, type LookId } from "@/lib/media/filters";
+import { photoFrame, renderSnap } from "@/lib/media/frame";
 import { SNAP_CAPTION_MAX, snapTiming } from "@/lib/snap";
 import { errorMessage } from "@/lib/swallow";
 import type { SnapEntryDoc } from "@/lib/types";
+
+const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera").then((mod) => mod.SnapCamera), {
+  ssr: false,
+  loading: () => (
+    <div className="flex justify-center">
+      <div className="snap-picture animate-pulse rounded-[20px] bg-surface-2" aria-hidden />
+    </div>
+  ),
+});
+
+interface OutgoingSnap {
+  uid: string;
+  today: string;
+  file: File;
+  caption: string;
+  timing: { onTime: boolean; later: boolean };
+  onProgress: (fraction: number) => void;
+}
+export type SendSnap = (snap: OutgoingSnap) => Promise<SnapEntryDoc>;
+
+/** Compress → signed upload to tincan/snaps → the entry and the day's summary. */
+const uploadSnap: SendSnap = async ({ uid, today, file, caption, timing, onProgress }) => {
+  const { blob, w, h } = await compressImage(file);
+  const up = await uploadToCloudinary(blob, { kind: "image", folder: "snaps", onProgress });
+  return postSnap(uid, today, { url: up.url, publicId: up.publicId, variants: up.variants, w: up.w ?? w, h: up.h ?? h }, caption, timing);
+};
 
 interface SnapCaptureProps {
   today: string;
   uid: string;
   friendName: string;
   friendPosted: boolean;
-  /** Posting before this (ms) is `onTime`; null = always `later` (the Home card after the prompt). */
+  /** A photo taken before this (ms) is `onTime`; null = always `later`. */
   deadline: number | null;
   onPosted: (entry: SnapEntryDoc) => void;
-  /** Try to open the camera as soon as this mounts (browsers may insist on a tap; the button is the fallback). */
-  autoOpen?: boolean;
+  /** When the photo waiting to be posted was taken (shutter press or pick); null again on Retake. */
+  onTaken?: (at: number | null) => void;
+  /** Tests only: replaces the upload. */
+  send?: SendSnap;
+}
+
+/** A photo waiting to be posted: the unfiltered frame, the picked file it came from (if any) and when it was taken. */
+interface Shot {
+  frame: HTMLCanvasElement;
+  file: File | null;
+  at: number;
 }
 
 /**
- * Camera-first capture shared by the Home takeover and /snap: back camera,
- * "Flip to selfie", gallery; preview with Retake, a 60-char caption and Post.
- * The friend's snap stays a blurred placeholder here (never fetched).
+ * Taking today's snap, shared by the Home takeover and /snap: the live camera
+ * with looks (or, when it can't start, the reason plus the phone's own camera),
+ * the gallery, then the photo with its look still changeable, Retake, a
+ * 60-char caption and Post. The friend's snap stays a blurred placeholder here
+ * (never fetched).
  */
-export function SnapCapture({ today, uid, friendName, friendPosted, deadline, onPosted, autoOpen = true }: SnapCaptureProps) {
+export function SnapCapture({ today, uid, friendName, friendPosted, deadline, onPosted, onTaken, send = uploadSnap }: SnapCaptureProps) {
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
-  const [facing, setFacing] = useState<"environment" | "user">("environment");
-  const [file, setFile] = useState<File | null>(null);
-  const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  const [facing, setFacing] = useState<CameraFacing>("environment");
+  const [timer, setTimer] = useState<SelfTimer>(0);
+  const [looks] = useState(() => availableLooks(supportsCanvasFilter()));
+  const [look, setLook] = useState<LookId>("original");
+  const [failure, setFailure] = useState<CameraFailure | null>(null);
+  const [shot, setShot] = useState<Shot | null>(null);
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
 
-  useEffect(() => {
-    if (!autoOpen) return;
-    const t = setTimeout(() => cameraInput.current?.click(), 150);
-    return () => clearTimeout(t);
-  }, [autoOpen]);
-  useEffect(() => {
-    if (!preview) return;
-    return () => URL.revokeObjectURL(preview);
-  }, [preview]);
-
-  function pick(list: FileList | null) {
-    const f = list?.[0];
-    if (f && f.type.startsWith("image/")) setFile(f);
-    if (cameraInput.current) cameraInput.current.value = "";
-    if (galleryInput.current) galleryInput.current.value = "";
+  function take(next: Shot | null) {
+    setShot(next);
+    setError(null);
+    onTaken?.(next?.at ?? null);
   }
 
-  function flip() {
-    setFacing((f) => (f === "environment" ? "user" : "environment"));
-    setFile(null);
-    setTimeout(() => cameraInput.current?.click(), 0);
+  async function pick(input: HTMLInputElement) {
+    const at = Date.now();
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file?.type.startsWith("image/")) return;
+    try {
+      take({ frame: await photoFrame(file), file, at });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   }
 
   async function post() {
-    if (!file || progress !== null) return;
+    if (!shot || progress !== null) return;
     setError(null);
     setProgress(0);
     try {
-      const { blob, w, h } = await compressImage(file);
-      const up = await uploadToCloudinary(blob, { kind: "image", folder: "snaps", onProgress: setProgress });
-      const timing = snapTiming(deadline, Date.now());
-      const entry = await postSnap(uid, today, { url: up.url, publicId: up.publicId, variants: up.variants, w: up.w ?? w, h: up.h ?? h }, caption, timing);
+      // A picked photo left as it is goes up from its own file, not a re-encoded copy.
+      const file = shot.file && look === "original" ? shot.file : await renderSnap(shot.frame, lookById(look));
+      const timing = snapTiming(deadline, shot.at);
+      const entry = await send({ uid, today, file, caption, timing, onProgress: setProgress });
       haptic("success");
       toast({ key: "snap", emoji: "📸", title: timing.onTime ? "Snap posted!" : "Posted (a little later)", body: friendPosted ? `${friendName}'s is unlocked` : `Now waiting for ${friendName}`, vibrate: false });
       onPosted(entry);
@@ -86,19 +128,51 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
     }
   }
 
+  function flipPhoneCamera() {
+    setFacing((f) => (f === "environment" ? "user" : "environment"));
+    // After the render that updates the input's `capture`.
+    setTimeout(() => cameraInput.current?.click(), 0);
+  }
+
+  const openGallery = () => galleryInput.current?.click();
+  const phoneCamera = (reason: string) => (
+    <Card className="flex flex-col items-center gap-3 py-6 text-center">
+      <p className="text-sm text-muted">{reason}</p>
+      <Button onClick={() => cameraInput.current?.click()} className="px-8 py-4 text-lg">
+        <Camera size={22} aria-hidden />
+        Open camera
+      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button variant="soft" onClick={flipPhoneCamera} className="px-4 py-2 text-sm">
+          <SwitchCamera size={16} aria-hidden />
+          {facing === "environment" ? "Flip to selfie" : "Back camera"}
+        </Button>
+        <Button variant="soft" onClick={openGallery} className="px-4 py-2 text-sm">
+          <Images size={16} aria-hidden />
+          Choose from gallery
+        </Button>
+        {failure !== null && failure !== "unsupported" && (
+          <Button variant="ghost" onClick={() => setFailure(null)} className="px-4 py-2 text-sm">
+            <RefreshCw size={16} aria-hidden />
+            Try the live camera again
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+
   return (
     <div className="flex flex-col gap-3">
-      <input ref={cameraInput} type="file" accept="image/*" capture={facing} hidden onChange={(e) => pick(e.target.files)} />
-      <input ref={galleryInput} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files)} />
+      <input ref={cameraInput} type="file" accept="image/*" capture={facing} hidden data-snap-input="camera" onChange={(e) => void pick(e.currentTarget)} />
+      <input ref={galleryInput} type="file" accept="image/*" hidden data-snap-input="gallery" onChange={(e) => void pick(e.currentTarget)} />
 
-      {preview ? (
-        <Card className="flex flex-col gap-3 p-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
-          <img src={preview} alt="Your snap" className="max-h-[50dvh] w-full rounded-2xl bg-surface-2 object-contain" />
+      {shot ? (
+        <div className="flex flex-col items-center gap-3">
+          <ShotPicture shot={shot} looks={looks} look={look} onLook={setLook} locked={progress !== null} />
+          <LookStrip looks={looks} value={look} onChange={setLook} disabled={progress !== null} />
           <Input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, SNAP_CAPTION_MAX))} placeholder="Caption (optional)" aria-label="Caption" maxLength={SNAP_CAPTION_MAX} />
-          {error && <p className="text-xs text-red-500">{error}</p>}
-          <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" onClick={() => setFile(null)} disabled={progress !== null} className="px-4 py-2 text-sm">
+          <div className="flex w-full items-center justify-between gap-2">
+            <Button variant="ghost" onClick={() => take(null)} disabled={progress !== null} className="px-4 py-2 text-sm">
               <RefreshCw size={16} aria-hidden />
               Retake
             </Button>
@@ -106,30 +180,42 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
               {progress !== null ? `Posting ${Math.round(progress * 100)}%` : "Post"}
             </Button>
           </div>
-        </Card>
+        </div>
+      ) : failure ? (
+        phoneCamera(CAMERA_FAILURE_TEXT[failure])
       ) : (
-        <Card className="flex flex-col items-center gap-3 py-6 text-center">
-          <Button onClick={() => cameraInput.current?.click()} className="px-8 py-4 text-lg">
-            <Camera size={22} aria-hidden />
-            Open camera
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="soft" onClick={flip} className="px-4 py-2 text-sm">
-              <SwitchCamera size={16} aria-hidden />
-              {facing === "environment" ? "Flip to selfie" : "Back camera"}
-            </Button>
-            <Button variant="soft" onClick={() => galleryInput.current?.click()} className="px-4 py-2 text-sm">
-              <Images size={16} aria-hidden />
-              Choose from gallery
-            </Button>
-          </div>
-        </Card>
+        <ErrorBoundary fallback={phoneCamera("The live camera didn't load.")}>
+          <SnapCamera looks={looks} look={look} onLook={setLook} facing={facing} onFacing={setFacing} timer={timer} onTimer={setTimer} deadline={deadline} onShot={(frame, at) => take({ frame, file: null, at })} onFail={setFailure} onGallery={openGallery} />
+        </ErrorBoundary>
+      )}
+      {error && (
+        <p role="alert" className="text-center text-sm text-red-500">
+          {error}
+        </p>
       )}
 
       <Card className="flex items-center gap-3 py-3">
         <BlurredSnap />
         <p className="min-w-0 flex-1 text-sm text-muted">{friendPosted ? `${friendName} has posted · post yours to see it` : `${friendName} hasn't posted yet`}</p>
       </Card>
+    </div>
+  );
+}
+
+/** The taken photo with the look laid over it, exactly as `renderSnap` will save it. */
+function ShotPicture({ shot, looks, look, onLook, locked }: { shot: Shot; looks: ReturnType<typeof availableLooks>; look: LookId; onLook: (id: LookId) => void; locked: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const swipe = useLookSwipe({ looks, value: look, onChange: onLook });
+  const { frame } = shot;
+  const aspect = frame.width / frame.height;
+  const current = lookById(look);
+  useEffect(() => {
+    canvas.current?.getContext("2d")?.drawImage(frame, 0, 0);
+  }, [frame]);
+  return (
+    <div className="snap-picture relative touch-pan-y overflow-hidden rounded-[20px] bg-surface-2 select-none [--snap-chrome:28rem]" style={{ "--snap-aspect": aspect } as React.CSSProperties} {...(locked ? {} : swipe)}>
+      <canvas ref={canvas} width={frame.width} height={frame.height} role="img" aria-label="Your snap" className="absolute inset-0 size-full" style={{ filter: current.css }} />
+      <LookOverlay look={current} aspect={aspect} />
     </div>
   );
 }

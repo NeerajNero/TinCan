@@ -17,7 +17,7 @@ import { roomDateKey } from "@/lib/dates";
 import { loadSnapEntry, saveSnapToMemories, snapRef } from "@/lib/db/snaps";
 import { onSnapshot } from "@/lib/firebase/fs";
 import { inviteCooldownLeft } from "@/lib/invites";
-import { formatCountdown, SNAP_STREAK_SHOW_FROM, SNAP_WINDOW_MS, snapWindowLeftMs } from "@/lib/snap";
+import { formatCountdown, SNAP_STREAK_SHOW_FROM, SNAP_WINDOW_MS, snapPrompt, snapWindowLeftMs } from "@/lib/snap";
 import { swallow } from "@/lib/swallow";
 import type { SnapEntryDoc, SnapSchedule, SnapSummaryDoc } from "@/lib/types";
 
@@ -81,6 +81,7 @@ interface DayProps {
 function Day({ today, schedule, uid, friendUid, friendName, posted, friendPosted, nowMs, tz }: DayProps) {
   const [mine, setMine] = useState<SnapEntryDoc | null>(null);
   const [theirs, setTheirs] = useState<SnapEntryDoc | null>(null);
+  const [takenAt, setTakenAt] = useState<number | null>(null);
 
   useEffect(() => {
     if (!posted || mine) return;
@@ -107,18 +108,19 @@ function Day({ today, schedule, uid, friendUid, friendName, posted, friendPosted
   if (!posted) {
     // Opened from the (opt-in) push inside the two minutes after the minute → on time; from the Home card later → later.
     const deadline = schedule.todayAt + SNAP_WINDOW_MS;
+    const prompt = snapPrompt(deadline, nowMs, takenAt);
     return (
       <div className="flex flex-col gap-3">
-        <Card className={cn("flex items-center gap-3 py-3", nowMs <= deadline && "ring-2 ring-[var(--accent)]")}>
+        <Card className={cn("sticky top-0 z-10 flex items-center gap-3 py-3", prompt !== "late" && "ring-2 ring-[var(--accent)]")}>
           <span className="text-3xl" aria-hidden>
             ⏱️
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-heading text-xl font-semibold tabular-nums">{nowMs <= deadline ? `${formatCountdown(snapWindowLeftMs(deadline, nowMs))} to post on time` : "Post today's snap"}</p>
-            <p className="text-xs text-muted">{nowMs <= deadline ? "Snap what's in front of you right now" : "It'll be marked “later” — still counts for the streak"}</p>
+            <p className="font-heading text-xl font-semibold tabular-nums">{prompt === "counting" ? `${formatCountdown(snapWindowLeftMs(deadline, nowMs))} to snap it on time` : prompt === "caught" ? "Taken in time" : "Post today's snap"}</p>
+            <p className="text-xs text-muted">{prompt === "counting" ? "Snap what's in front of you right now" : prompt === "caught" ? "Post it when you're ready" : "It'll be marked “later” — still counts for the streak"}</p>
           </div>
         </Card>
-        <SnapCapture today={today} uid={uid} friendName={friendName} friendPosted={friendPosted} deadline={deadline} onPosted={setMine} />
+        <SnapCapture today={today} uid={uid} friendName={friendName} friendPosted={friendPosted} deadline={deadline} onPosted={setMine} onTaken={setTakenAt} />
       </div>
     );
   }

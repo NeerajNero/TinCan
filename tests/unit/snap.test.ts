@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatCountdown, nextSnapStreak, pickSnapMinute, SNAP_EARLIEST_MIN, SNAP_LATEST_MIN, SNAP_WINDOW_MS, snapCardState, snapPinned, snapStreakAfter, snapTakeoverDue, snapTiming, snapWindowLeftMs } from "@/lib/snap";
+import { formatCountdown, nextSnapStreak, pickSnapMinute, SNAP_EARLIEST_MIN, SNAP_LATEST_MIN, SNAP_WINDOW_MS, snapCardState, snapPinned, snapPrompt, snapStreakAfter, snapTakeoverDue, snapTiming, snapWindowLeftMs } from "@/lib/snap";
 
 const A = "uid-a";
 const B = "uid-b";
@@ -40,6 +40,22 @@ describe("daily snap: the prompt's two minutes", () => {
     expect(snapTiming(deadline, deadline)).toEqual({ onTime: true, later: false });
     expect(snapTiming(deadline, deadline + 1)).toEqual({ onTime: false, later: true });
     expect(snapTiming(null, AT)).toEqual({ onTime: false, later: true });
+  });
+});
+
+describe("daily snap: on time means taken in time", () => {
+  const deadline = AT + SNAP_WINDOW_MS;
+  it("goes by the shutter (or the pick), not by when the upload ends", () => {
+    const pressedAt = deadline - 1000; // a 10 s self-timer and the upload both run past the deadline
+    expect(snapTiming(deadline, pressedAt)).toEqual({ onTime: true, later: false });
+    expect(snapTiming(deadline, deadline + 1)).toEqual({ onTime: false, later: true }); // a retake after it
+  });
+  it("the prompt keeps counting, then says the waiting photo was in time, else late", () => {
+    expect(snapPrompt(deadline, AT, null)).toBe("counting");
+    expect(snapPrompt(deadline, deadline - 1, deadline - 5000)).toBe("counting");
+    expect(snapPrompt(deadline, deadline + 1, deadline - 5000)).toBe("caught");
+    expect(snapPrompt(deadline, deadline + 1, null)).toBe("late");
+    expect(snapPrompt(deadline, deadline + 9000, deadline + 5000)).toBe("late");
   });
 });
 

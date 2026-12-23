@@ -36,10 +36,22 @@ export function snapWindowLeftMs(deadline: number, now: number): number {
   return Math.max(0, deadline - now);
 }
 
-/** Posted before the deadline → onTime; after it (or with no deadline, e.g. from the Home card) → later. */
-export function snapTiming(deadline: number | null, now: number): { onTime: boolean; later: boolean } {
-  const onTime = deadline !== null && now <= deadline;
+/**
+ * Taken before the deadline → onTime; after it (or with no deadline) → later.
+ * `takenAt` is the moment the shutter was pressed or the photo picked, so a
+ * slow upload, a caption or trying looks never makes a snap late.
+ */
+export function snapTiming(deadline: number | null, takenAt: number): { onTime: boolean; later: boolean } {
+  const onTime = deadline !== null && takenAt <= deadline;
   return { onTime, later: !onTime };
+}
+
+/** What the prompt's header says: still counting down, a photo taken in time but not posted yet, or too late. */
+export type SnapPrompt = "counting" | "caught" | "late";
+
+export function snapPrompt(deadline: number, now: number, takenAt: number | null): SnapPrompt {
+  if (snapWindowLeftMs(deadline, now) > 0) return "counting";
+  return takenAt !== null && snapTiming(deadline, takenAt).onTime ? "caught" : "late";
 }
 
 /** "1:32" for a countdown. */
