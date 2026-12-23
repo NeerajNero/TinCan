@@ -37,7 +37,7 @@ The same spec covers the GameScreen composite through `/e2e/game-screen?screen=w
 `tests/rules.test.ts` runs against the Firebase emulators with `@firebase/rules-unit-testing` and vitest. It reads `ALLOWED_EMAILS` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` from `.env.local` / `.env` so the generated rules match.
 
 ```bash
-brew install --cask temurin   # Java, once (the emulators need it)
+brew install --cask temurin   # Java 25 or newer, once (the emulators need it since firebase-tools 16)
 pnpm test:rules               # = rules:build + emulators:exec + vitest
 ```
 

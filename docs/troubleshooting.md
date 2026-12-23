@@ -31,7 +31,7 @@
 | Image "Photo unavailable" | URL not under `res.cloudinary.com/<cloud>/` | `lib/safeUrl.ts` blocks it; check the cloud name env |
 | Upload fails with signature error | preset not in Signed mode, or clock skew | switch preset to Signed in the Cloudinary console; retry |
 | Lint: "Calling setState in an effect" / "ref during render" | React Compiler rules | see docs/conventions.md → React & lint |
-| `pnpm test:rules` can't start emulators | Java missing | `brew install --cask temurin` |
+| `pnpm test:rules` can't start emulators | Java missing, or older than 25 with firebase-tools 16 | `brew install --cask temurin` |
 | `pnpm rules:build` warns about one email | `ALLOWED_EMAILS` has one entry | fine for solo testing; add the second before the friend signs in |
 | Daily history empty / index error | ordering by `__name__` descending | queries order by the `dateKey` field (auto-indexed); never add composite indexes |
 | Usage meter shows a spike | an unbounded listener or a screen re-subscribing per render | find the screen; every query needs `limit` or a single doc |
