@@ -175,7 +175,8 @@ Open-when envelopes, Mood history (calendar for both).
 Next meetup, Pet name, Usage meter (today's Firestore read/write estimate), App build + "Check for updates",
 Diagnostics (incl. "Last tab switch: 420 ms (cold: no)", tap → content paint, and "Last move: 180 ms (chess, local)" / "Last shot: 1,240 ms
 (battleship, server)", tap → the board reflecting the turn through the RTDB listener; the last ten of each in the copy dump; and
-"Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build), Sign out.
+"Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build; and "Camera check": a live picture, front / back, permission,
+resolution, flashlight and one local-only test photo; the person who isn't the owner gets a small Camera card with just that), Sign out.
 
 ## Design
 - Cute & playful: rounded 20px cards, soft pastel palette with one accent per tab, large emoji
@@ -718,7 +719,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
   a runtime cache must be in connect-src. `CSP_REPORT_ONLY=1` switches both to report-only.
   `pnpm test:e2e` fails on any violation in the page or the worker, except two known third-party messages ignored
   (and logged) by `tests/e2e/violations.ts`: Google's gen_204 beacon and YouTube's compute-pressure probe. Other headers in `next.config.ts`: nosniff, DENY framing, strict referrer, Permissions-Policy (`buildPermissionsPolicy`
-  in `csp.ts`) allowing microphone(self) and delegating autoplay/encrypted-media/fullscreen/picture-in-picture to the YouTube origins. The worker caches images (Cloudinary 30 d/500, OSM tiles, GIPHY,
+  in `csp.ts`) allowing camera(self) and microphone(self) and delegating autoplay/encrypted-media/fullscreen/picture-in-picture to the YouTube origins. The worker caches images (Cloudinary 30 d/500, OSM tiles, GIPHY,
   ytimg 7 d) CacheFirst and never caches Firebase, Google APIs or `/api/*`.
 - Rules validate shapes and sizes (message text ≤ 2000, captions ≤ 500, notes ≤ 1000, no unknown
   top-level fields on users/messages, `createdAt == request.time` on creates, immutable identity

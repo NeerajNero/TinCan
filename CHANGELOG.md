@@ -2,6 +2,9 @@
 
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
+## 2026-12-23
+- **feat: camera access and Camera check**. The Permissions-Policy now allows the camera to our own pages (`camera=(self)`, was `()`; no embedded frame gets it). New `lib/media/camera.ts` opens, switches and releases one camera stream at a time (video only, ideal 1440×1080) with typed failure reasons (`denied`, `none`, `busy`, `unsupported`) and flashlight detection; a start that resolves after a stop is released at once. More → Diagnostics → **Camera check** (loaded on tap) shows the live picture, front / back, permission, real resolution, flashlight and one test photo that never leaves the page; the person who isn't the owner gets a Camera card with just the check. `tests/unit/camera.test.ts`, docs/security.md.
+
 ## 2026-12-19
 - **feat: daily word repeated-letter badge**. Once a letter is found (green or yellow) and the answer holds it more than once, its key shows a small "×2" / "×3" (`lib/wordle.repeatedLetters` → the new optional `counts` prop of `LetterKeyboard`, also in the key's accessible name). Nothing shows before the letter is found; tile colouring was already right for repeats and is unchanged. How-to step, `tests/unit/wordle.test.ts` and the keyboard e2e spec updated.
 - **security: Next.js 16.4.5**. `next` and `eslint-config-next` 16.4.1 → 16.4.5, the first 16.x release that patches the advisories affecting 16.4.1 (GHSA-f3mh-rxg3-f5g2, GHSA-7qx7-33qx-rqx2, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf, GHSA-vc7v-qv4w-wrv8, GHSA-mfr8-8qww-v76h).

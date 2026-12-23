@@ -40,8 +40,11 @@ describe("CSP", () => {
       expect(pp).toContain(`${f}=(self "https://www.youtube-nocookie.com" "https://www.youtube.com")`);
     }
     expect(pp).toContain("microphone=(self)");
-    expect(pp).toContain("camera=()");
     expect(pp).toContain("geolocation=()");
+  });
+
+  it("allows the camera to our own pages only, never to an embedded frame", () => {
+    expect(buildPermissionsPolicy().split(", ").filter((d) => d.startsWith("camera="))).toEqual(["camera=(self)"]);
   });
 
   it("keeps scripts strict", () => {
