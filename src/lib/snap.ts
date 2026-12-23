@@ -46,12 +46,12 @@ export function snapTiming(deadline: number | null, takenAt: number): { onTime: 
   return { onTime, later: !onTime };
 }
 
-/** What the prompt's header says: still counting down, a photo taken in time but not posted yet, or too late. */
+/** What the prompt says: still counting down, a photo taken in time but not posted yet, or too late. */
 export type SnapPrompt = "counting" | "caught" | "late";
 
 export function snapPrompt(deadline: number, now: number, takenAt: number | null): SnapPrompt {
-  if (snapWindowLeftMs(deadline, now) > 0) return "counting";
-  return takenAt !== null && snapTiming(deadline, takenAt).onTime ? "caught" : "late";
+  if (takenAt !== null) return snapTiming(deadline, takenAt).onTime ? "caught" : "late";
+  return snapWindowLeftMs(deadline, now) > 0 ? "counting" : "late";
 }
 
 /** "1:32" for a countdown. */

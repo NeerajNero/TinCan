@@ -109,6 +109,7 @@ function Day({ today, schedule, uid, friendUid, friendName, posted, friendPosted
     // Opened from the (opt-in) push inside the two minutes after the minute → on time; from the Home card later → later.
     const deadline = schedule.todayAt + SNAP_WINDOW_MS;
     const prompt = snapPrompt(deadline, nowMs, takenAt);
+    const left = snapWindowLeftMs(deadline, nowMs);
     return (
       <div className="flex flex-col gap-3">
         <Card className={cn("sticky top-0 z-10 flex items-center gap-3 py-3", prompt !== "late" && "ring-2 ring-[var(--accent)]")}>
@@ -116,7 +117,7 @@ function Day({ today, schedule, uid, friendUid, friendName, posted, friendPosted
             ⏱️
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-heading text-xl font-semibold tabular-nums">{prompt === "counting" ? `${formatCountdown(snapWindowLeftMs(deadline, nowMs))} to snap it on time` : prompt === "caught" ? "Taken in time" : "Post today's snap"}</p>
+            <p className="font-heading text-xl font-semibold tabular-nums">{prompt === "counting" ? `${formatCountdown(left)} to snap it on time` : prompt === "caught" ? `${left > 0 ? `${formatCountdown(left)} · ` : ""}Taken in time` : "Post today's snap"}</p>
             <p className="text-xs text-muted">{prompt === "counting" ? "Snap what's in front of you right now" : prompt === "caught" ? "Post it when you're ready" : "It'll be marked “later” — still counts for the streak"}</p>
           </div>
         </Card>

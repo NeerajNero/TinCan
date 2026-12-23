@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Portal, Z } from "@/components/ui/Portal";
 import { Pressable } from "@/components/ui/Pressable";
 import { STICKER_BY_ID, STICKERS } from "@/content/stickers";
+import { useCloseRequest } from "@/hooks/useCloseRequest";
 import { cn } from "@/lib/cn";
 import { autoFocusRef, focusNoScroll } from "@/lib/focus";
 import { loadArt } from "@/lib/media/editArt";
@@ -77,7 +78,10 @@ interface SnapEditorProps {
   frame: HTMLCanvasElement;
   look: Look;
   initial: Edits;
-  onDone: (edits: Edits) => void;
+  /** Shown at the top: the snap's countdown, which the editor covers. */
+  status?: React.ReactNode;
+  /** The edits and what `paintEdits` needs to draw them (null only when there are none to draw). */
+  onDone: (edits: Edits, art: Art | null) => void;
   onCancel: () => void;
 }
 
@@ -86,7 +90,7 @@ interface SnapEditorProps {
  * (`lib/media/edits`): the photo and its look stay untouched, so the look can
  * still change afterwards. Load it with `next/dynamic`.
  */
-export function SnapEditor({ frame, look, initial, onDone, onCancel }: SnapEditorProps) {
+export function SnapEditor({ frame, look, initial, status, onDone, onCancel }: SnapEditorProps) {
   const [art, setArt] = useState<Art | null>(null);
   const [failed, setFailed] = useState(false);
   const [history, setHistory] = useState(() => startHistory(initial));
@@ -195,6 +199,14 @@ export function SnapEditor({ frame, look, initial, onDone, onCancel }: SnapEdito
     if (settle(history).now === initial) onCancel();
     else setLeaving(true);
   }
+  // Back once asks, back again stays.
+  useCloseRequest(true, () => (leaving ? setLeaving(false) : leave()));
+
+  function done() {
+    const next = settle(history).now;
+    if (next === initial) onCancel();
+    else onDone(next, art);
+  }
 
   /* ---------- fingers on the photo ---------- */
 
@@ -300,11 +312,13 @@ export function SnapEditor({ frame, look, initial, onDone, onCancel }: SnapEdito
   /* ---------- keys ---------- */
 
   function keyDown(e: React.KeyboardEvent) {
+    // Escape is also a close request, which would answer it a second time.
+    if (e.key === "Escape") e.preventDefault();
     if (e.target instanceof HTMLInputElement) {
       if (e.key === "Enter" || e.key === "Escape") e.target.blur();
       return;
     }
-    if (e.key === "Escape") return selected ? setSelectedId(null) : leave();
+    if (e.key === "Escape") return selected ? setSelectedId(null) : leaving ? setLeaving(false) : leave();
     if (e.key === "z" && (e.ctrlKey || e.metaKey)) return takeBack();
     if (!selected) return;
     if (e.key === "Delete" || e.key === "Backspace") return removeSelected();
@@ -342,14 +356,14 @@ export function SnapEditor({ frame, look, initial, onDone, onCancel }: SnapEdito
           <IconButton label="Cancel" onClick={leave}>
             <X size={22} aria-hidden />
           </IconButton>
-          <span className="flex-1" />
+          <div className="min-w-0 flex-1 px-1 text-center text-xs font-bold text-muted tabular-nums">{status}</div>
           <IconButton label="Undo" disabled={!history.past.length} onClick={takeBack}>
             <Undo2 size={22} aria-hidden />
           </IconButton>
           <IconButton label="Clear all" disabled={!edits.length} onClick={clearAll}>
             <Eraser size={22} aria-hidden />
           </IconButton>
-          <Button onClick={() => onDone(settle(history).now)} className="ml-1 px-5 py-2">
+          <Button onClick={done} className="ml-1 px-5 py-2">
             Done
           </Button>
         </div>
@@ -412,7 +426,7 @@ export function SnapEditor({ frame, look, initial, onDone, onCancel }: SnapEdito
               <p role="alert" className="text-sm font-bold">
                 Drop these changes?
               </p>
-              <Button variant="soft" onClick={() => setLeaving(false)} className="px-4 py-2 text-sm">
+              <Button variant="soft" onClick={() => setLeaving(false)} className="whitespace-nowrap px-4 py-2 text-sm">
                 Keep editing
               </Button>
               <Button onClick={onCancel} className="px-4 py-2 text-sm">

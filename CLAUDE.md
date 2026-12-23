@@ -175,8 +175,7 @@ Open-when envelopes, Mood history (calendar for both).
 Next meetup, Pet name, Usage meter (today's Firestore read/write estimate), App build + "Check for updates",
 Diagnostics (incl. "Last tab switch: 420 ms (cold: no)", tap → content paint, and "Last move: 180 ms (chess, local)" / "Last shot: 1,240 ms
 (battleship, server)", tap → the board reflecting the turn through the RTDB listener; the last ten of each in the copy dump; and
-"Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build; and "Camera check": a live picture, front / back, permission,
-resolution, flashlight and one local-only test photo to try the looks and the photo editor on; the person who isn't the owner gets a small Camera card with just that), Sign out.
+"Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build), Sign out.
 
 ## Design
 - Cute & playful: rounded 20px cards, soft pastel palette with one accent per tab, large emoji
@@ -482,7 +481,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
   off / 3 s / 10 s, a flashlight button only where the device reports one, a white-screen light for selfies. Selfies are
   saved as mirrored on screen. One filter string per look (`lib/media/filters.ts`) drives the CSS preview and the canvas
   that saves the photo, so they match; no WebGL; without canvas filters only Original is offered. The camera is released
-  when the app is hidden, the screen closes or a photo is taken. After the shot: the look can still change, Retake, a
+  when the app is hidden, the screen closes or a photo is taken. After the shot: the look can still change, the photo editor, Retake, a
   60-char caption, Post. "Choose from gallery" offers the same looks (whole photo, EXIF rotation applied). If the camera
   is refused or fails: a short reason, then the phone's camera (`<input capture>`: "Open camera", "Flip to selfie"), the
   gallery and "Try the live camera again". A 2-minute countdown, always on screen — from the takeover's appearance, or
@@ -496,11 +495,13 @@ Every trivia question also carries an `explanation`. Word definitions are static
   invite-style Nudge (`startInvite("snap", "/snap", …)`, 2-minute cooldown). `pair.snap.streak` counts consecutive
   room-days on which both posted, bumped in a transaction by whichever client first sees both posted (Home's
   `useSnapToday`); 🔥 from 2. Home's one new listener is `snaps/{today}`.
-- **Photo editor** (`SnapEditor`, lazy; Camera check only, not in the daily snap yet): the sixteen stickers, text (six colours,
+- **Photo editor** (`SnapEditor`, lazy; "Stickers, text and pen" on the daily snap after the shot or a picked photo): the sixteen stickers, text (six colours,
   optional background, ≤ 80 characters) and pen (three sizes) on a photo; drag, pinch or a one-finger corner button to
   resize and turn; at most 20 stickers and texts; Undo covers Clear all. Edits are plain data in fractions of the photo's
   width (`lib/media/edits.ts`), drawn by one `paintEdits` on the preview and the saved photo, above the look, which never
-  recolours them. Test photos are never uploaded or saved.
+  recolours them. The countdown stays on screen and says "Taken in time": decorating never makes a snap late. Leaving with
+  changes, or Retake with edits, asks first (also from Android's back gesture, `useCloseRequest`); a photo that can't be
+  rendered with its edits is not posted.
 - **Notes** (phase 27): see Home → Presence card. Pure parts in `lib/notes.ts`; writes in `lib/db/users.ts`.
 - **Home layout** (phase 27): see Home → Layout. Pure parts in `lib/homeCards.ts`.
 - **Streak/plant**: client writes `checkins/{dateKey}.{uid}=true` on app open. `pair.streak` =
@@ -917,10 +918,10 @@ E2E_HARNESS=                         # tests only: 1 serves /e2e/* harness pages
     day-grouped agenda, "Mark busy", countdown events with a mirrored `pair.nextCountdown`, one shared countdown
     selector for Plan's hero and Home's card, the `event-added` push / inbox row.
 30. ✅ **Snap camera** (commits "snap: camera access and Camera check", "snap: live camera with looks") — the in-app camera
-    with eight looks for the daily snap, on-time judged by the shutter, Camera check in More. Photo booth
-    is not built yet.
-31. ✅ **Photo editor** (commit "snap: photo editor in Camera check") — stickers, text and pen with undo on a photo, reached
-    only from the Camera check's test photo. The daily snap doesn't offer it until the owner has tried it.
+    with eight looks for the daily snap, on-time judged by the shutter, looks after the shot. Photo booth
+    is not built yet. (Its Camera check in More was removed once both the camera and the editor had been tried on a phone.)
+31. ✅ **Photo editor** (commit "snap: photo editor in Camera check") — stickers, text and pen with undo on a photo, first tried in
+    a Camera check in More, then moved into the daily snap (commit "snap: photo editor in the daily snap").
 26. ✅ **Game input feel** (commit "phase 26") — the `GameScreen` composite (header, fitted content, docked input) on the
     board games, daily word, Hangman, trivia, 20 Questions, decks and Pictionary; `Pressable` keys and options with
     haptics and key-clicks; tile pop and colour fades; the boards spec extended with the daily word and Hangman at six

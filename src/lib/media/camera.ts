@@ -1,5 +1,5 @@
 /**
- * The live camera (daily snap, More → Camera check): one stream at a time,
+ * The live camera (daily snap): one stream at a time,
  * video only, with typed reasons when it can't start. Android refuses a
  * second camera while the first is open, so a new start always stops the old
  * stream first and waits for any start still in flight.
@@ -113,14 +113,5 @@ export async function setTorch(stream: MediaStream, on: boolean): Promise<boolea
     return true;
   } catch {
     return false;
-  }
-}
-
-/** "granted" / "denied" / "prompt", or "unknown" where the browser won't say. */
-export async function cameraPermission(): Promise<PermissionState | "unknown"> {
-  try {
-    return (await navigator.permissions.query({ name: "camera" as PermissionName })).state;
-  } catch {
-    return "unknown";
   }
 }

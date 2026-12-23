@@ -1,7 +1,6 @@
 "use client";
 
-import { Camera, ChevronDown, Copy } from "lucide-react";
-import dynamic from "next/dynamic";
+import { ChevronDown, Copy } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -21,40 +20,11 @@ import { APP_BUILD, workerBuild } from "@/lib/swUpdate";
 import { formatTabSwitch, tabSwitchLine, tabTimer } from "@/lib/tabTiming";
 import { formatTurn, turnLabel, turnLine, turnTimer } from "@/lib/turnTiming";
 
-const LazyCameraCheck = dynamic(() => import("@/components/more/CameraCheck").then((mod) => mod.CameraCheck), { ssr: false, loading: () => <p className="text-xs text-muted">Loading…</p> });
-
-/** Opens the camera only while the check itself is open. */
-function CameraCheckToggle() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="soft" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="self-start">
-        <Camera size={16} aria-hidden />
-        {open ? "Close camera check" : "Camera check"}
-      </Button>
-      {open && <LazyCameraCheck />}
-    </>
-  );
-}
-
-/**
- * Owner-only troubleshooting panel. Listeners exist only while it's open. The
- * other person gets just the camera check: each phone has to be tried itself.
- */
+/** Owner-only troubleshooting panel. Listeners exist only while it's open. */
 export function DiagnosticsCard() {
   const { isOwner } = useAuth();
   const [open, setOpen] = useState(false);
-  if (!isOwner) {
-    return (
-      <Card className="flex flex-col gap-3">
-        <div>
-          <p className="text-lg font-semibold">Camera</p>
-          <p className="text-sm text-muted">Try this phone&apos;s camera for the daily snap. Nothing is saved.</p>
-        </div>
-        <CameraCheckToggle />
-      </Card>
-    );
-  }
+  if (!isOwner) return null;
   return (
     <Card className="flex flex-col gap-3">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="tap flex items-center justify-between text-left">
@@ -241,7 +211,6 @@ function DiagnosticsPanel() {
         <Copy size={16} aria-hidden />
         {copied ? "Copied ✓" : "Copy diagnostics"}
       </Button>
-      <CameraCheckToggle />
     </div>
   );
 }

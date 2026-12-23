@@ -50,7 +50,7 @@ test.describe("camera allowed", () => {
     await shutter(page).click();
     await expect(taken(page)).toBeVisible();
     await expect(taken(page)).toHaveCSS("filter", /sepia/);
-    await expect(page.getByText(/to snap it on time/)).toBeVisible();
+    await expect(page.getByText(/^\d:\d\d · Taken in time/), "the countdown stays, without hurrying a photo already taken").toBeVisible();
     expect(await liveTracks(page), "the camera is released once a photo is taken").toBe(0);
 
     await page.getByRole("button", { name: "Retake" }).click();
@@ -164,18 +164,5 @@ test.describe("a known picture", () => {
     expect(strongest(await colorAt(bytes, 0.25, 0.25))).toBe(1);
     expect(strongest(await colorAt(bytes, 0.75, 0.25))).toBe(0);
     expect(strongest(await colorAt(bytes, 0.75, 0.75)), "still upright").toBe(2);
-  });
-});
-
-test.describe("Camera check", () => {
-  test.use({ permissions: ["camera"] });
-  test("shows the resolution and permission, and a test photo stays on the page", async ({ page }) => {
-    const errors = collectErrors(page);
-    await page.goto("/e2e/snap?check=1");
-    await expect(page.getByText(/^\d+×\d+$/)).toBeVisible();
-    await expect(page.getByText("granted")).toBeVisible();
-    await page.getByRole("button", { name: "Test photo" }).click();
-    await expect(page.getByRole("img", { name: "Your test photo" })).toBeVisible();
-    expect(errors).toEqual([]);
   });
 });

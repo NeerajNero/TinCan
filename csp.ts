@@ -38,7 +38,7 @@ const YOUTUBE_ORIGINS = ["https://www.youtube-nocookie.com", "https://www.youtub
  * delegated to the YouTube iframe: with `autoplay=(self)` the browser denies
  * the embed autoplay even though the iframe asks for it, so remote play and
  * our own Play button (a tap in *our* frame) were treated as blocked autoplay.
- * The camera (daily snap, Camera check) and the microphone (voice notes) are
+ * The camera (daily snap) and the microphone (voice notes) are
  * ours only: no embedded frame may ask for them. Everything else stays off.
  */
 export function buildPermissionsPolicy(): string {

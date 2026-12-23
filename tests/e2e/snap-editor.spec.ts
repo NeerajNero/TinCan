@@ -1,35 +1,47 @@
 /**
- * The photo editor (stickers, text, pen), reached the way it is in the app
- * today: More → Camera check → a test photo. The camera is the painted picture
- * from snapHelpers, so the finished photo's pixels can be checked. The daily
- * snap must not offer the editor yet.
+ * The photo editor (stickers, text, pen) in the daily snap, on the /e2e/snap
+ * harness (the real takeover, its upload replaced). The camera is the painted
+ * picture from snapHelpers, so the posted photo's pixels can be checked. Every
+ * test runs without Arial, as Android and Linux do: next/font's fallback face
+ * is local("Arial"), and a missing face makes document.fonts.load reject.
  */
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
 
-import { colorAt, FAKE_CAMERA, paintCamera, strongest, taken } from "./snapHelpers";
+import { colorAt, FAKE_CAMERA, paintCamera, post, strongest, taken } from "./snapHelpers";
 import { collectErrors } from "./violations";
 
 test.use({ launchOptions: { args: FAKE_CAMERA.allowed }, permissions: ["camera"], viewport: { width: 360, height: 640 } });
-test.beforeEach(({ page }) => paintCamera(page));
+let arialRemoved = 0;
+test.beforeEach(async ({ page }) => {
+  await paintCamera(page);
+  arialRemoved = 0;
+  await page.route(/\.css/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/local\(["']?Arial["']?\)/g, () => (arialRemoved++, 'local("No Such Font")'));
+    await route.fulfill({ response, body });
+  });
+});
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const stage = (page: Page) => page.locator("[data-stage]");
 const star = (page: Page) => page.getByRole("button", { name: "Twinkle star on the photo" });
 
-async function testPhoto(page: Page) {
-  await page.goto("/e2e/snap?check=1");
-  await expect(button(page, "Test photo")).toBeEnabled({ timeout: 15_000 });
-  await button(page, "Test photo").click();
-  await expect(page.getByRole("img", { name: "Your test photo" })).toBeVisible();
+async function takeSnap(page: Page) {
+  await page.getByRole("button", { name: "Take the snap" }).click({ timeout: 15_000 });
+  await expect(taken(page)).toBeVisible();
 }
 async function openEditor(page: Page) {
   await button(page, "Stickers, text and pen").click();
   await expect(button(page, "Add Twinkle star")).toBeEnabled();
 }
 async function start(page: Page) {
-  await testPhoto(page);
+  await page.goto("/e2e/snap");
+  await takeSnap(page);
   await openEditor(page);
 }
+/** The photo under the editor, with this many edits on it. */
+const withEdits = (page: Page, n: number) => expect(page.locator(`[data-edits='${n}']`)).toBeVisible();
 
 /** Where a control's middle is, as fractions of the photo. */
 async function middle(page: Page, name: "item" | "handle") {
@@ -44,21 +56,6 @@ async function drag(page: Page, ...points: [number, number][]) {
   await page.mouse.down();
   for (const p of points.slice(1)) await page.mouse.move(...at(p), { steps: 8 });
   await page.mouse.up();
-}
-/** The finished photo's pixels, as a PNG. */
-async function finished(page: Page): Promise<Buffer> {
-  await button(page, "See the finished photo").click();
-  const img = page.getByRole("img", { name: "Your finished photo" });
-  await expect(img).toBeVisible();
-  const url = await img.evaluate(async (el: HTMLImageElement) => {
-    await el.decode();
-    const c = document.createElement("canvas");
-    c.width = el.naturalWidth;
-    c.height = el.naturalHeight;
-    c.getContext("2d")!.drawImage(el, 0, 0);
-    return c.toDataURL();
-  });
-  return Buffer.from(url.split(",")[1]!, "base64");
 }
 const near = (a: number[], b: number[], by = 14) => a.every((v, i) => Math.abs(v - b[i]!) < by);
 
@@ -143,10 +140,8 @@ test("text is typed, coloured, changed by tapping it, and undone as one step", a
   await expect(button(page, "Undo")).toBeDisabled();
 });
 
-test("the finished photo has the edits where they were put, whatever the look", async ({ page }) => {
-  const errors = collectErrors(page);
-  await start(page);
-  // A yellow star in the red quarter, a thick white line across the blue / yellow half, a blue label in the green quarter.
+/** A yellow star in the red quarter, a thick white line across the blue / yellow half, a blue label in the green quarter. */
+async function decorate(page: Page) {
   await button(page, "Add Twinkle star").click();
   let p = await middle(page, "item");
   await drag(page, [p.x, p.y], [0.25, 0.25]);
@@ -163,38 +158,111 @@ test("the finished photo has the edits where they were put, whatever the look", 
   await drag(page, [p.x, p.y], [0.72, 0.25]);
   const drawn = await stage(page).screenshot();
   await button(page, "Done").click();
-  await expect(page.locator("[data-edits='3']")).toBeVisible();
+  await withEdits(page, 3);
+  return drawn;
+}
 
-  const plain = await finished(page);
-  const starAt = await colorAt(plain, 0.25, 0.2);
+test("the posted photo has the edits where they were put, as the editor showed them", async ({ page }) => {
+  const errors = collectErrors(page);
+  await start(page);
+  expect(arialRemoved, "the test really runs without Arial").toBeGreaterThan(0);
+  const drawn = await decorate(page);
+  await page.getByLabel("Caption").fill("us");
+  const { bytes, caption, onTime, name } = await post(page);
+  expect({ caption, onTime, name }).toEqual({ caption: "us", onTime: true, name: "snap.jpg" });
+  const { width, height, format } = await sharp(bytes).metadata();
+  expect([width, height, format]).toEqual([810, 1080, "jpeg"]);
+  const starAt = await colorAt(bytes, 0.25, 0.2);
   expect(starAt[0]! > 200 && starAt[1]! > 150 && starAt[2]! < 170, `a yellow star on the red quarter: ${starAt}`).toBe(true);
-  const starMiddle = await colorAt(plain, 0.25, 0.25);
-  const line = [await colorAt(plain, 0.3, 0.75), await colorAt(plain, 0.7, 0.75)];
   // The sample box is taller than the line, so white only shifts the average.
-  for (const c of line) expect(Math.min(...c)).toBeGreaterThan(110);
-  expect(strongest(await colorAt(plain, 0.72, 0.25)), "a blue label on the green quarter").toBe(2);
-  expect(near(await colorAt(plain, 0.1, 0.9), await colorAt(drawn, 0.1, 0.9)), "untouched photo").toBe(true);
-  for (const [x, y] of [[0.25, 0.2], [0.3, 0.75], [0.7, 0.75]] as const) {
-    const [a, b] = [await colorAt(drawn, x, y), await colorAt(plain, x, y)];
+  for (const x of [0.3, 0.7]) expect(Math.min(...(await colorAt(bytes, x, 0.75)))).toBeGreaterThan(110);
+  expect(strongest(await colorAt(bytes, 0.72, 0.25)), "a blue label on the green quarter").toBe(2);
+  for (const [x, y] of [[0.25, 0.2], [0.3, 0.75], [0.7, 0.75], [0.1, 0.9]] as const) {
+    const [a, b] = [await colorAt(drawn, x, y), await colorAt(bytes, x, y)];
     expect(near(a, b), `editor ${a} and photo ${b} agree at ${x},${y}`).toBe(true);
   }
+  expect(errors).toEqual([]);
+});
 
-  // Another look: the photo turns grey, the edits stay and keep their colours.
-  await button(page, "Keep editing").click();
+test("another look changes the photo, not the edits; going back in finds them all", async ({ page }) => {
+  await start(page);
+  const drawn = await decorate(page);
   await button(page, "Black and white").click();
-  await expect(page.locator("[data-edits='3']")).toBeVisible();
-  const grey = await finished(page);
-  const spread = (c: number[]) => Math.max(...c) - Math.min(...c);
-  expect(spread(await colorAt(grey, 0.1, 0.9))).toBeLessThan(6);
-  expect(near(await colorAt(grey, 0.25, 0.25), starMiddle, 6), "the star is not recoloured").toBe(true);
-
-  // Editing again starts from what is there.
-  await button(page, "Keep editing").click();
   await openEditor(page);
   await expect(page.locator("[data-item]")).toHaveCount(2);
   await button(page, "Cancel").click();
-  await expect(page.locator("[data-edits='3']")).toBeVisible();
-  expect(errors).toEqual([]);
+  await withEdits(page, 3);
+  const { bytes } = await post(page);
+  const spread = (c: number[]) => Math.max(...c) - Math.min(...c);
+  expect(spread(await colorAt(bytes, 0.1, 0.9))).toBeLessThan(6);
+  expect(near(await colorAt(bytes, 0.25, 0.25), await colorAt(drawn, 0.25, 0.25)), "the star is not recoloured").toBe(true);
+});
+
+test("a photo that can't be saved is not posted, and keeps its edits for another try", async ({ page }) => {
+  await start(page);
+  await button(page, "Add Twinkle star").click();
+  await button(page, "Done").click();
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb) {
+      HTMLCanvasElement.prototype.toBlob = real;
+      cb(null);
+    };
+  });
+  await button(page, "Post").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn't save the picture" })).toBeVisible();
+  expect(await page.evaluate(() => window.__snap?.length ?? 0)).toBe(0);
+  await withEdits(page, 1);
+  expect((await post(page)).bytes.length).toBeGreaterThan(1000);
+});
+
+test("Retake asks before dropping edits, and starts clean", async ({ page }) => {
+  await start(page);
+  await button(page, "Add Twinkle star").click();
+  await button(page, "Done").click();
+  await button(page, "Retake").click();
+  await expect(page.getByText("Drop what you added?")).toBeVisible();
+  await button(page, "Keep it").click();
+  await withEdits(page, 1);
+  await button(page, "Retake").click();
+  await button(page, "Retake").click();
+  await takeSnap(page);
+  await withEdits(page, 0);
+  await button(page, "Retake").click(); // nothing on it: no question
+  await expect(page.getByRole("button", { name: "Take the snap" })).toBeVisible();
+});
+
+test("a slow edit never makes a snap late, and the clock says so", async ({ page }) => {
+  await page.clock.install();
+  await start(page);
+  const editor = page.getByRole("dialog", { name: "Decorate the photo" });
+  await expect(editor.getByText(/^\d:\d\d/)).toBeVisible();
+  await expect(editor.getByText("Taken in time")).toBeVisible();
+  await button(page, "Add Twinkle star").click();
+  await page.clock.runFor(180_000);
+  await expect(editor.getByText(/^\d:\d\d/)).toHaveCount(0);
+  await expect(editor.getByText("Taken in time")).toBeVisible();
+  await button(page, "Done").click();
+  await expect(page.getByText("Taken in time. Post it when you're ready")).toBeVisible();
+  expect((await post(page)).onTime).toBe(true);
+});
+
+test("back asks before anything is lost, and never leaves the page", async ({ page }) => {
+  // Android's back button and gesture reach the page as a close request; so does Escape on a computer.
+  expect(await page.evaluate(() => "CloseWatcher" in window)).toBe(true);
+  await start(page);
+  const back = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()).then(() => page.keyboard.press("Escape"));
+  await button(page, "Add Twinkle star").click();
+  await back();
+  await expect(page.getByText("Drop these changes?")).toBeVisible();
+  await back();
+  await expect(page.getByText("Drop these changes?")).toHaveCount(0);
+  await button(page, "Done").click();
+  await back();
+  await expect(page.getByText("Drop what you added?")).toBeVisible();
+  await back();
+  await withEdits(page, 1);
+  await expect(page.getByText("Drop what you added?")).toHaveCount(0);
 });
 
 test("leaving with changes asks first; keys can do it all; drags never scroll the page", async ({ page }) => {
@@ -209,28 +277,19 @@ test("leaving with changes asks first; keys can do it all; drags never scroll th
   await page.locator("[data-handle]").press("ArrowUp");
   expect(await star(page).evaluate((el) => (el as HTMLElement).offsetWidth)).toBeGreaterThan(width);
 
+  // The takeover underneath may already be scrolled a little, from the taps above.
+  const scrolls = () => page.evaluate(() => [window.scrollY, ...Array.from(document.querySelectorAll("[role=dialog] *"), (e) => e.scrollTop)].filter((y) => y !== 0));
+  const still = await scrolls();
   await drag(page, [0.5, 0.9], [0.5, 0.1]);
-  expect(await page.evaluate(() => [window.scrollY, document.querySelector("main")!.scrollTop])).toEqual([0, 0]);
+  await drag(page, [0.9, 0.9], [0.1, 0.9]);
+  expect(await scrolls()).toEqual(still);
 
   await button(page, "Cancel").click();
   await button(page, "Keep editing").click();
   await button(page, "Cancel").click();
   await button(page, "Drop").click();
-  await expect(page.locator("[data-edits='0']")).toBeVisible();
-});
-
-test("opens on a device without Arial, as Android phones are", async ({ page }) => {
-  // next/font's fallback face is local("Arial"); a face that is missing makes document.fonts.load reject.
-  let replaced = 0;
-  await page.route(/\.css/, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(/local\(["']?Arial["']?\)/g, () => (replaced++, 'local("No Such Font")'));
-    await route.fulfill({ response, body });
-  });
-  await start(page);
-  expect(replaced).toBeGreaterThan(0);
-  await button(page, "Add Twinkle star").click();
-  await expect(star(page)).toBeVisible();
+  await withEdits(page, 0);
+  await expect(button(page, "Original"), "a drag in the editor is not a look swipe").toHaveAttribute("aria-pressed", "true");
 });
 
 test("stops at twenty and says so", async ({ page }) => {
@@ -264,12 +323,4 @@ test("everything fits a small phone, with the keyboard open too", async ({ page 
   await button(page, "Pink").click();
   await expect(field, "picking a colour keeps the keyboard").toBeFocused();
   await expect(button(page, "Pink")).toHaveAttribute("aria-pressed", "true");
-});
-
-test("the daily snap has no editor", async ({ page }) => {
-  await page.goto("/e2e/snap");
-  await page.getByRole("button", { name: "Take the snap" }).click({ timeout: 15_000 });
-  await expect(taken(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: /sticker|text|pen/i })).toHaveCount(0);
-  await expect(page.locator("[data-stage], [data-edits]")).toHaveCount(0);
 });

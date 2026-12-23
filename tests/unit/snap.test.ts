@@ -52,7 +52,7 @@ describe("daily snap: on time means taken in time", () => {
   });
   it("the prompt keeps counting, then says the waiting photo was in time, else late", () => {
     expect(snapPrompt(deadline, AT, null)).toBe("counting");
-    expect(snapPrompt(deadline, deadline - 1, deadline - 5000)).toBe("counting");
+    expect(snapPrompt(deadline, deadline - 1, deadline - 5000), "in time as soon as it is taken").toBe("caught");
     expect(snapPrompt(deadline, deadline + 1, deadline - 5000)).toBe("caught");
     expect(snapPrompt(deadline, deadline + 1, null)).toBe("late");
     expect(snapPrompt(deadline, deadline + 9000, deadline + 5000)).toBe("late");

@@ -34,6 +34,26 @@ test.describe("camera refused", () => {
     expect(strongest(await colorAt(bytes, 0.5, 0.8))).toBe(2);
   });
 
+  test("a gallery photo takes stickers too, whole and at its own shape", async ({ page }) => {
+    await page.goto("/e2e/snap");
+    await expect(page.getByRole("button", { name: "Choose from gallery" })).toBeVisible();
+    const plain = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#2030d0" } }).jpeg().toBuffer();
+    await page.locator("[data-snap-input=gallery]").setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: plain });
+    await page.getByRole("button", { name: "Stickers, text and pen" }).click();
+    await page.getByRole("button", { name: "Add Twinkle star" }).click();
+    const item = (await page.locator("[data-item]").boundingBox())!;
+    const stage = (await page.locator("[data-stage]").boundingBox())!;
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    const { bytes, onTime } = await post(page);
+    expect(onTime).toBe(true);
+    const { width, height } = await sharp(bytes).metadata();
+    expect([width, height]).toEqual([600, 400]);
+    const x = (item.x + item.width / 2 - stage.x) / stage.width;
+    const y = (item.y + item.height / 2 - stage.y) / stage.height;
+    expect(strongest(await colorAt(bytes, x, y)), "the yellow star").toBe(0);
+    expect(strongest(await colorAt(bytes, 0.9, 0.9)), "the photo beside it").toBe(2);
+  });
+
   test("a file that isn't a readable picture gets a message, not a crash", async ({ page }) => {
     await page.goto("/e2e/snap");
     await expect(page.getByRole("button", { name: "Choose from gallery" })).toBeVisible();

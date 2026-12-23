@@ -1,24 +1,29 @@
 "use client";
 
-import { Camera, Images, RefreshCw, SwitchCamera } from "lucide-react";
+import { Camera, Images, RefreshCw, Sparkles, SwitchCamera } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
+import { EditedPhoto } from "@/components/snap/EditedPhoto";
 import type { SelfTimer } from "@/components/snap/SnapCamera";
-import { LookOverlay, LookStrip, useLookSwipe } from "@/components/snap/SnapLooks";
+import { LookStrip, useLookSwipe } from "@/components/snap/SnapLooks";
 import { useToast } from "@/components/toast/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { Input } from "@/components/ui/Input";
+import { useCloseRequest } from "@/hooks/useCloseRequest";
+import { useNow } from "@/hooks/useNow";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { postSnap } from "@/lib/db/snaps";
 import { haptic } from "@/lib/haptics";
 import { CAMERA_FAILURE_TEXT, type CameraFacing, type CameraFailure } from "@/lib/media/camera";
 import { compressImage } from "@/lib/media/compress";
+import type { Edits } from "@/lib/media/edits";
 import { availableLooks, lookById, supportsCanvasFilter, type LookId } from "@/lib/media/filters";
 import { photoFrame, renderSnap } from "@/lib/media/frame";
-import { SNAP_CAPTION_MAX, snapTiming } from "@/lib/snap";
+import { paintEdits, type Art } from "@/lib/media/paintEdits";
+import { formatCountdown, SNAP_CAPTION_MAX, snapTiming, snapWindowLeftMs } from "@/lib/snap";
 import { errorMessage } from "@/lib/swallow";
 import type { SnapEntryDoc } from "@/lib/types";
 
@@ -30,6 +35,8 @@ const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera").then((mo
     </div>
   ),
 });
+
+const SnapEditor = dynamic(() => import("@/components/snap/SnapEditor").then((mod) => mod.SnapEditor), { ssr: false });
 
 interface OutgoingSnap {
   uid: string;
@@ -62,18 +69,27 @@ interface SnapCaptureProps {
   send?: SendSnap;
 }
 
-/** A photo waiting to be posted: the unfiltered frame, the picked file it came from (if any) and when it was taken. */
+/** A photo waiting to be posted: the unfiltered frame, the picked file it came from (if any), when it was taken, and what was put on it. */
 interface Shot {
   frame: HTMLCanvasElement;
   file: File | null;
   at: number;
+  edits: Edits;
+  art: Art | null;
+}
+
+/** The finished picture. A picked photo left as it is goes up from its own file, not a re-encoded copy. */
+async function finishedFile({ frame, file, edits, art }: Shot, look: LookId): Promise<File> {
+  if (!edits.length) return file && look === "original" ? file : renderSnap(frame, lookById(look));
+  if (!art) throw new Error("Couldn't add your stickers and text. Try again?"); // never without them
+  return renderSnap(frame, lookById(look), (ctx, w) => paintEdits(ctx, w, edits, art));
 }
 
 /**
  * Taking today's snap, shared by the Home takeover and /snap: the live camera
  * with looks (or, when it can't start, the reason plus the phone's own camera),
- * the gallery, then the photo with its look still changeable, Retake, a
- * 60-char caption and Post. The friend's snap stays a blurred placeholder here
+ * the gallery, then the photo with its look still changeable, the editor
+ * (stickers, text, pen), Retake, a 60-char caption and Post. The friend's snap stays a blurred placeholder here
  * (never fetched).
  */
 export function SnapCapture({ today, uid, friendName, friendPosted, deadline, onPosted, onTaken, send = uploadSnap }: SnapCaptureProps) {
@@ -88,11 +104,15 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  /** Retake was tapped with edits on the photo. */
+  const [dropping, setDropping] = useState(false);
   const { toast } = useToast();
 
   function take(next: Shot | null) {
     setShot(next);
     setError(null);
+    setDropping(false);
     onTaken?.(next?.at ?? null);
   }
 
@@ -102,19 +122,26 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
     input.value = "";
     if (!file?.type.startsWith("image/")) return;
     try {
-      take({ frame: await photoFrame(file), file, at });
+      take({ frame: await photoFrame(file), file, at, edits: [], art: null });
     } catch (err) {
       setError(errorMessage(err));
     }
   }
+
+  function retake() {
+    if (progress !== null) return;
+    if (shot?.edits.length && !dropping) setDropping(true);
+    else take(null);
+  }
+  // Back goes to the camera, not off the page with the photo; while it asks, back keeps the photo.
+  useCloseRequest(shot !== null && !editing, () => (dropping ? setDropping(false) : retake()));
 
   async function post() {
     if (!shot || progress !== null) return;
     setError(null);
     setProgress(0);
     try {
-      // A picked photo left as it is goes up from its own file, not a re-encoded copy.
-      const file = shot.file && look === "original" ? shot.file : await renderSnap(shot.frame, lookById(look));
+      const file = await finishedFile(shot, look);
       const timing = snapTiming(deadline, shot.at);
       const entry = await send({ uid, today, file, caption, timing, onProgress: setProgress });
       haptic("success");
@@ -170,22 +197,55 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
         <div className="flex flex-col items-center gap-3">
           <ShotPicture shot={shot} looks={looks} look={look} onLook={setLook} locked={progress !== null} />
           <LookStrip looks={looks} value={look} onChange={setLook} disabled={progress !== null} />
+          <Button variant="soft" onClick={() => setEditing(true)} disabled={progress !== null} className="w-full px-4 py-2 text-sm">
+            <Sparkles size={16} aria-hidden />
+            Stickers, text and pen
+          </Button>
           <Input value={caption} onChange={(e) => setCaption(e.target.value.slice(0, SNAP_CAPTION_MAX))} placeholder="Caption (optional)" aria-label="Caption" maxLength={SNAP_CAPTION_MAX} />
-          <div className="flex w-full items-center justify-between gap-2">
-            <Button variant="ghost" onClick={() => take(null)} disabled={progress !== null} className="px-4 py-2 text-sm">
-              <RefreshCw size={16} aria-hidden />
-              Retake
-            </Button>
-            <Button onClick={() => void post()} disabled={progress !== null} className="px-6">
-              {progress !== null ? `Posting ${Math.round(progress * 100)}%` : "Post"}
-            </Button>
-          </div>
+          {dropping ? (
+            <div className="flex w-full items-center justify-between gap-2">
+              <p role="alert" className="min-w-0 flex-1 text-sm font-bold">
+                Drop what you added?
+              </p>
+              <Button variant="soft" onClick={() => setDropping(false)} className="px-4 py-2 text-sm">
+                Keep it
+              </Button>
+              <Button onClick={retake} className="px-4 py-2 text-sm">
+                Retake
+              </Button>
+            </div>
+          ) : (
+            <div className="flex w-full items-center justify-between gap-2">
+              <Button variant="ghost" onClick={retake} disabled={progress !== null} className="px-4 py-2 text-sm">
+                <RefreshCw size={16} aria-hidden />
+                Retake
+              </Button>
+              <Button onClick={() => void post()} disabled={progress !== null} className="px-6">
+                {progress !== null ? `Posting ${Math.round(progress * 100)}%` : "Post"}
+              </Button>
+            </div>
+          )}
+          {editing && (
+            <ErrorBoundary fallback={<p className="text-center text-sm text-red-500">The editor didn&apos;t load. You can still post the photo.</p>}>
+              <SnapEditor
+                frame={shot.frame}
+                look={lookById(look)}
+                initial={shot.edits}
+                status={<TakenStatus deadline={deadline} takenAt={shot.at} />}
+                onDone={(edits, art) => {
+                  setShot({ ...shot, edits, art });
+                  setEditing(false);
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            </ErrorBoundary>
+          )}
         </div>
       ) : failure ? (
         phoneCamera(CAMERA_FAILURE_TEXT[failure])
       ) : (
         <ErrorBoundary fallback={phoneCamera("The live camera didn't load.")}>
-          <SnapCamera looks={looks} look={look} onLook={setLook} facing={facing} onFacing={setFacing} timer={timer} onTimer={setTimer} deadline={deadline} onShot={(frame, at) => take({ frame, file: null, at })} onFail={setFailure} onGallery={openGallery} />
+          <SnapCamera looks={looks} look={look} onLook={setLook} facing={facing} onFacing={setFacing} timer={timer} onTimer={setTimer} deadline={deadline} onShot={(frame, at) => take({ frame, file: null, at, edits: [], art: null })} onFail={setFailure} onGallery={openGallery} />
         </ErrorBoundary>
       )}
       {error && (
@@ -202,21 +262,34 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
   );
 }
 
-/** The taken photo with the look laid over it, exactly as `renderSnap` will save it. */
+/** The taken photo with its look and edits, exactly as it will be saved. */
 function ShotPicture({ shot, looks, look, onLook, locked }: { shot: Shot; looks: ReturnType<typeof availableLooks>; look: LookId; onLook: (id: LookId) => void; locked: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
   const swipe = useLookSwipe({ looks, value: look, onChange: onLook });
-  const { frame } = shot;
-  const aspect = frame.width / frame.height;
-  const current = lookById(look);
-  useEffect(() => {
-    canvas.current?.getContext("2d")?.drawImage(frame, 0, 0);
-  }, [frame]);
+  const { frame, edits, art } = shot;
   return (
-    <div className="snap-picture relative touch-pan-y overflow-hidden rounded-[20px] bg-surface-2 select-none [--snap-chrome:28rem]" style={{ "--snap-aspect": aspect } as React.CSSProperties} {...(locked ? {} : swipe)}>
-      <canvas ref={canvas} width={frame.width} height={frame.height} role="img" aria-label="Your snap" className="absolute inset-0 size-full" style={{ filter: current.css }} />
-      <LookOverlay look={current} aspect={aspect} />
-    </div>
+    <EditedPhoto
+      frame={frame}
+      look={lookById(look)}
+      edits={edits}
+      art={art}
+      label="Your snap"
+      className="snap-picture touch-pan-y [--snap-chrome:28rem]"
+      style={{ "--snap-aspect": frame.width / frame.height } as React.CSSProperties}
+      {...(locked ? {} : swipe)}
+    />
+  );
+}
+
+/** The countdown over the editor. The photo is already taken, so decorating it can't make it late. */
+function TakenStatus({ deadline, takenAt }: { deadline: number | null; takenAt: number }) {
+  const now = useNow(1000).getTime();
+  if (deadline === null || !snapTiming(deadline, takenAt).onTime) return null;
+  const left = snapWindowLeftMs(deadline, now);
+  return (
+    <>
+      {left > 0 && <span className="block">{formatCountdown(left)}</span>}
+      Taken in time
+    </>
   );
 }
 

@@ -32,6 +32,8 @@ export function SnapTakeover({ today, uid, friendName, friendPosted, onPosted, o
   const now = useNow(1000).getTime();
   const [takenAt, setTakenAt] = useState<number | null>(null);
   const prompt = snapPrompt(deadline, now, takenAt);
+  const left = snapWindowLeftMs(deadline, now);
+  const clock = formatCountdown(left);
   return (
     <Portal>
       <m.div role="dialog" aria-modal="true" aria-label="Snap time" className="fixed inset-0 mx-auto flex w-full max-w-[480px] flex-col overflow-hidden bg-bg pt-[max(env(safe-area-inset-top),16px)] [--snap-chrome:17.5rem]" style={{ zIndex: Z.viewer }} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 30 }}>
@@ -41,7 +43,7 @@ export function SnapTakeover({ today, uid, friendName, friendPosted, onPosted, o
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="font-heading text-2xl font-semibold leading-tight">Snap time!</h1>
-            <p className="text-sm text-muted tabular-nums">{prompt === "counting" ? `${formatCountdown(snapWindowLeftMs(deadline, now))} to snap it on time` : prompt === "caught" ? "Taken in time. Post it when you're ready" : "Post it anyway — it'll be marked later"}</p>
+            <p className="text-sm text-muted tabular-nums">{prompt === "counting" ? `${clock} to snap it on time` : prompt === "caught" ? `${left > 0 ? `${clock} · ` : ""}Taken in time. Post it when you're ready` : "Post it anyway — it'll be marked later"}</p>
           </div>
           <button type="button" onClick={onDismiss} className="tap rounded-full bg-surface-2 px-3 py-2 text-sm font-bold text-muted">
             Not now
