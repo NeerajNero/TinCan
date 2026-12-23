@@ -77,13 +77,17 @@ export async function photoFrame(file: File): Promise<HTMLCanvasElement> {
   }
 }
 
-/** The frame with its look baked in, as the File the upload flow takes. */
-export async function renderSnap(frame: HTMLCanvasElement, look: Look): Promise<File> {
+/**
+ * The frame with its look baked in, as the File the upload flow takes. `paint`
+ * draws on top afterwards (stickers, text, pen), so the look never touches it.
+ */
+export async function renderSnap(frame: HTMLCanvasElement, look: Look, paint?: (ctx: CanvasRenderingContext2D, w: number) => void): Promise<File> {
   const { canvas, ctx } = canvasOf(frame.width, frame.height);
   if (look.css !== "none") ctx.filter = look.css;
   ctx.drawImage(frame, 0, 0);
   if (look.css !== "none") ctx.filter = "none";
   drawOverlay(ctx, canvas.width, canvas.height, look);
+  paint?.(ctx, canvas.width);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
   if (!blob) throw new Error("Couldn't save the picture. Try again?");
   return new File([blob], "snap.jpg", { type: "image/jpeg" });

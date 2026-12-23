@@ -43,7 +43,7 @@ Errors: fire-and-forget promises end in `.catch(swallow)`; anything shown to the
 
 ## Camera
 
-`getUserMedia` for video goes through `lib/media/camera.createCamera()` only: start it in one effect and call `stop()` in its cleanup, keyed on `useVisible()`, so a hidden or closed screen never holds the camera. Anything that changes how a photo looks lives in `lib/media/filters.ts` as size-independent filters or in `drawOverlay`, so the preview and the saved photo stay the same picture.
+`getUserMedia` for video goes through `lib/media/camera.createCamera()` only: start it in one effect and call `stop()` in its cleanup, keyed on `useVisible()`, so a hidden or closed screen never holds the camera. Anything that changes how a photo looks lives in `lib/media/filters.ts` as size-independent filters or in `drawOverlay`, so the preview and the saved photo stay the same picture. Anything put on top of a photo is an edit in `lib/media/edits.ts` (lengths as fractions of the photo's width) drawn by `paintEdits`, never a DOM element that only the preview has.
 
 ## App header (the header slot pattern)
 

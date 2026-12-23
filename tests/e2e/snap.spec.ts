@@ -8,7 +8,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 
-import { colorAt, FAKE_CAMERA, post, strongest, taken } from "./snapHelpers";
+import { colorAt, FAKE_CAMERA, paintCamera, post, strongest, taken } from "./snapHelpers";
 import { collectErrors } from "./violations";
 
 test.use({ launchOptions: { args: FAKE_CAMERA.allowed } });
@@ -32,28 +32,6 @@ const trackCamera = (page: Page) =>
     Object.assign(window, { __liveTracks: () => tracks.filter((t) => t.readyState === "live").length });
   });
 const liveTracks = (page: Page) => page.evaluate(() => (window as unknown as { __liveTracks: () => number }).__liveTracks());
-
-/** Replace the camera with a 1440×1080 picture: red / green on top, blue / yellow below, inside the 3:4 centre; white outside it. */
-const paintCamera = (page: Page) =>
-  page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const c = document.createElement("canvas");
-      c.width = 1440;
-      c.height = 1080;
-      const ctx = c.getContext("2d")!;
-      const draw = () => {
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(0, 0, 1440, 1080);
-        [["#c03030", 315, 0], ["#30a040", 720, 0], ["#3050c0", 315, 540], ["#c0b030", 720, 540]].forEach(([color, x, y]) => {
-          ctx.fillStyle = color as string;
-          ctx.fillRect(x as number, y as number, 405, 540);
-        });
-      };
-      draw();
-      setInterval(draw, 50);
-      return c.captureStream(20);
-    };
-  });
 
 test.describe("camera allowed", () => {
   test.use({ permissions: ["camera"] });

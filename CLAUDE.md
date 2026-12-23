@@ -176,7 +176,7 @@ Next meetup, Pet name, Usage meter (today's Firestore read/write estimate), App 
 Diagnostics (incl. "Last tab switch: 420 ms (cold: no)", tap → content paint, and "Last move: 180 ms (chess, local)" / "Last shot: 1,240 ms
 (battleship, server)", tap → the board reflecting the turn through the RTDB listener; the last ten of each in the copy dump; and
 "Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build; and "Camera check": a live picture, front / back, permission,
-resolution, flashlight and one local-only test photo; the person who isn't the owner gets a small Camera card with just that), Sign out.
+resolution, flashlight and one local-only test photo to try the looks and the photo editor on; the person who isn't the owner gets a small Camera card with just that), Sign out.
 
 ## Design
 - Cute & playful: rounded 20px cards, soft pastel palette with one accent per tab, large emoji
@@ -496,6 +496,11 @@ Every trivia question also carries an `explanation`. Word definitions are static
   invite-style Nudge (`startInvite("snap", "/snap", …)`, 2-minute cooldown). `pair.snap.streak` counts consecutive
   room-days on which both posted, bumped in a transaction by whichever client first sees both posted (Home's
   `useSnapToday`); 🔥 from 2. Home's one new listener is `snaps/{today}`.
+- **Photo editor** (`SnapEditor`, lazy; Camera check only, not in the daily snap yet): the sixteen stickers, text (six colours,
+  optional background, ≤ 80 characters) and pen (three sizes) on a photo; drag, pinch or a one-finger corner button to
+  resize and turn; at most 20 stickers and texts; Undo covers Clear all. Edits are plain data in fractions of the photo's
+  width (`lib/media/edits.ts`), drawn by one `paintEdits` on the preview and the saved photo, above the look, which never
+  recolours them. Test photos are never uploaded or saved.
 - **Notes** (phase 27): see Home → Presence card. Pure parts in `lib/notes.ts`; writes in `lib/db/users.ts`.
 - **Home layout** (phase 27): see Home → Layout. Pure parts in `lib/homeCards.ts`.
 - **Streak/plant**: client writes `checkins/{dateKey}.{uid}=true` on app open. `pair.streak` =
@@ -912,8 +917,10 @@ E2E_HARNESS=                         # tests only: 1 serves /e2e/* harness pages
     day-grouped agenda, "Mark busy", countdown events with a mirrored `pair.nextCountdown`, one shared countdown
     selector for Plan's hero and Home's card, the `event-added` push / inbox row.
 30. ✅ **Snap camera** (commits "snap: camera access and Camera check", "snap: live camera with looks") — the in-app camera
-    with eight looks for the daily snap, on-time judged by the shutter, Camera check in More. Stickers and photo booth
-    are not built yet.
+    with eight looks for the daily snap, on-time judged by the shutter, Camera check in More. Photo booth
+    is not built yet.
+31. ✅ **Photo editor** (commit "snap: photo editor in Camera check") — stickers, text and pen with undo on a photo, reached
+    only from the Camera check's test photo. The daily snap doesn't offer it until the owner has tried it.
 26. ✅ **Game input feel** (commit "phase 26") — the `GameScreen` composite (header, fitted content, docked input) on the
     board games, daily word, Hangman, trivia, 20 Questions, decks and Pictionary; `Pressable` keys and options with
     haptics and key-clicks; tile pop and colour fades; the boards spec extended with the daily word and Hangman at six

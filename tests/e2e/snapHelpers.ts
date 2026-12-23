@@ -16,6 +16,28 @@ export const FAKE_CAMERA = {
 
 export const taken = (page: Page) => page.getByRole("img", { name: "Your snap" });
 
+/** Replace the camera with a 1440×1080 picture: red / green on top, blue / yellow below, inside the 3:4 centre; white outside it. */
+export const paintCamera = (page: Page) =>
+  page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement("canvas");
+      c.width = 1440;
+      c.height = 1080;
+      const ctx = c.getContext("2d")!;
+      const draw = () => {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, 1440, 1080);
+        [["#c03030", 315, 0], ["#30a040", 720, 0], ["#3050c0", 315, 540], ["#c0b030", 720, 540]].forEach(([color, x, y]) => {
+          ctx.fillStyle = color as string;
+          ctx.fillRect(x as number, y as number, 405, 540);
+        });
+      };
+      draw();
+      setInterval(draw, 50);
+      return c.captureStream(20);
+    };
+  });
+
 /** Post, then the file that would have been uploaded. */
 export async function post(page: Page) {
   await page.getByRole("button", { name: "Post", exact: true }).click();

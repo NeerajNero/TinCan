@@ -3,9 +3,11 @@
 import { Camera, Flashlight, SwitchCamera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { TestPhoto } from "@/components/more/TestPhoto";
 import { Button } from "@/components/ui/Button";
 import { useVisible } from "@/hooks/useVisible";
 import { CAMERA_FAILURE_TEXT, cameraFailure, cameraPermission, createCamera, hasTorch, setTorch, streamFacing, type CameraFacing, type CameraFailure } from "@/lib/media/camera";
+import { captureFrame } from "@/lib/media/frame";
 
 interface Live {
   stream: MediaStream;
@@ -15,7 +17,8 @@ interface Live {
 /**
  * More → Camera check: does this phone's camera work inside Tincan? A live
  * picture, front / back, the real resolution, the flashlight, and one test
- * photo that stays in this component's memory (never uploaded or saved).
+ * photo to try the looks and the editor on. The photo stays in memory (never
+ * uploaded or saved), and the camera rests while there is one.
  */
 export function CameraCheck() {
   const [camera] = useState(() => createCamera());
@@ -27,10 +30,10 @@ export function CameraCheck() {
   const [size, setSize] = useState<string | null>(null);
   const [torch, setTorchState] = useState<"none" | "off" | "on">("none");
   const [permission, setPermission] = useState("checking…");
-  const [photo, setPhoto] = useState<{ src: string; size: string } | null>(null);
+  const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || photo) return;
     let current = true;
     camera
       .start(facing)
@@ -49,7 +52,7 @@ export function CameraCheck() {
       setSize(null);
       setTorchState("none");
     };
-  }, [camera, facing, visible]);
+  }, [camera, facing, visible, photo]);
 
   function playing() {
     const v = video.current;
@@ -60,12 +63,7 @@ export function CameraCheck() {
 
   function takePhoto() {
     const v = video.current;
-    if (!v?.videoWidth) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = v.videoWidth;
-    canvas.height = v.videoHeight;
-    canvas.getContext("2d")?.drawImage(v, 0, 0);
-    setPhoto({ src: canvas.toDataURL("image/jpeg", 0.8), size: `${canvas.width}×${canvas.height}` });
+    if (v) setPhoto(captureFrame(v, live?.facing === "user"));
   }
 
   async function toggleTorch() {
@@ -73,6 +71,8 @@ export function CameraCheck() {
     const on = torch !== "on";
     if (await setTorch(live.stream, on)) setTorchState(on ? "on" : "off");
   }
+
+  if (photo) return <TestPhoto frame={photo} onRemove={() => setPhoto(null)} />;
 
   const rows: Array<[string, string]> = [
     ["Permission", permission],
@@ -117,13 +117,6 @@ export function CameraCheck() {
           </Button>
         )}
       </div>
-      {photo && (
-        <figure className="flex flex-col gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element -- local data URL */}
-          <img src={photo.src} alt="Your test photo" className="max-h-[40dvh] self-start rounded-2xl" />
-          <figcaption className="text-xs text-muted">Test photo, {photo.size}. Only shown here, never uploaded or saved.</figcaption>
-        </figure>
-      )}
     </div>
   );
 }
