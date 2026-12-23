@@ -219,6 +219,20 @@ test("leaving with changes asks first; keys can do it all; drags never scroll th
   await expect(page.locator("[data-edits='0']")).toBeVisible();
 });
 
+test("opens on a device without Arial, as Android phones are", async ({ page }) => {
+  // next/font's fallback face is local("Arial"); a face that is missing makes document.fonts.load reject.
+  let replaced = 0;
+  await page.route(/\.css/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/local\(["']?Arial["']?\)/g, () => (replaced++, 'local("No Such Font")'));
+    await route.fulfill({ response, body });
+  });
+  await start(page);
+  expect(replaced).toBeGreaterThan(0);
+  await button(page, "Add Twinkle star").click();
+  await expect(star(page)).toBeVisible();
+});
+
 test("stops at twenty and says so", async ({ page }) => {
   await start(page);
   for (let i = 0; i < 21; i++) await button(page, "Add Twinkle star").click();

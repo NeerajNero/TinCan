@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { STICKERS } from "@/content/stickers";
 import { textFont, type Art } from "@/lib/media/paintEdits";
+import { swallow } from "@/lib/swallow";
 
 /** The width a sticker is told it has; it is a vector, so it stays sharp at any size it is drawn. */
 const STICKER_PX = 512;
@@ -33,7 +34,10 @@ async function load(): Promise<Art> {
   await Promise.resolve(); // out of the effect that asked: flushSync can't run inside one
   const family = getComputedStyle(document.documentElement).getPropertyValue("--font-fredoka").trim();
   const font = family ? `${family}, sans-serif` : "sans-serif";
-  const [stickers] = await Promise.all([stickerImages(), document.fonts.load(textFont(100, font))]);
+  // Only the web font itself: the fallback next/font adds behind it is the device's Arial, which
+  // Android and Linux don't have, and one missing face rejects the whole load. Without the font
+  // the words are drawn in the next one; that is no reason to lose the stickers.
+  const [stickers] = await Promise.all([stickerImages(), document.fonts.load(textFont(100, family.split(",")[0] || "sans-serif")).catch(swallow)]);
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) throw new Error("no_canvas");
   ctx.font = textFont(100, font);
