@@ -3,31 +3,20 @@
  * real takeover, its upload replaced by `window.__snap`). Chromium's fake
  * camera covers the flow; a painted stand-in stream with a known picture
  * covers what must be exact: the crop, the mirroring and that the saved photo
- * looks like the preview.
+ * looks like the preview. A refused camera is in snap-refused.spec.ts.
  */
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 
+import { colorAt, FAKE_CAMERA, post, strongest, taken } from "./snapHelpers";
 import { collectErrors } from "./violations";
 
-test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
+test.use({ launchOptions: { args: FAKE_CAMERA.allowed } });
 
 const live = (page: Page) => page.locator("[data-snap-live=true]");
 /** Several fake cameras at once are slow to open on a small machine. */
 const started = (page: Page) => expect(live(page)).toBeVisible({ timeout: 15_000 });
 const shutter = (page: Page) => page.getByRole("button", { name: "Take the snap" });
-const taken = (page: Page) => page.getByRole("img", { name: "Your snap" });
-
-/** Post, then the file that would have been uploaded. */
-async function post(page: Page) {
-  await page.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(page.locator("[data-posted]")).toBeVisible();
-  const sent = await page.evaluate(async () => {
-    const s = window.__snap![0]!;
-    return { bytes: Array.from(new Uint8Array(await s.file.arrayBuffer())), name: s.file.name, caption: s.caption, onTime: s.onTime };
-  });
-  return { ...sent, bytes: Buffer.from(sent.bytes) };
-}
 
 /** Count tracks handed out and still running, whatever camera is behind them. */
 const trackCamera = (page: Page) =>
@@ -65,16 +54,6 @@ const paintCamera = (page: Page) =>
       return c.captureStream(20);
     };
   });
-
-/** Average colour around a point given as fractions of the picture. */
-async function colorAt(image: Buffer, fx: number, fy: number): Promise<number[]> {
-  const { width, height } = await sharp(image).metadata();
-  const r = Math.round(width! * 0.04);
-  const box = { left: Math.round(width! * fx) - r, top: Math.round(height! * fy) - r, width: 2 * r, height: 2 * r };
-  const { channels } = await sharp(await sharp(image).extract(box).toBuffer()).stats();
-  return channels.slice(0, 3).map((c) => c.mean);
-}
-const strongest = (rgb: number[]) => rgb.indexOf(Math.max(...rgb));
 
 test.describe("camera allowed", () => {
   test.use({ permissions: ["camera"] });
@@ -207,39 +186,6 @@ test.describe("a known picture", () => {
     expect(strongest(await colorAt(bytes, 0.25, 0.25))).toBe(1);
     expect(strongest(await colorAt(bytes, 0.75, 0.25))).toBe(0);
     expect(strongest(await colorAt(bytes, 0.75, 0.75)), "still upright").toBe(2);
-  });
-});
-
-test.describe("camera refused", () => {
-  test("says why and offers the phone's camera and the gallery, with the same looks", async ({ page }) => {
-    await page.goto("/e2e/snap");
-    await expect(page.getByText(/isn't allowed to use the camera/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open camera" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Choose from gallery" })).toBeVisible();
-    await expect(page.getByText(/to snap it on time/)).toBeVisible();
-
-    // Stored sideways with EXIF orientation 6 (turn 90° clockwise): red must come out on top, blue below.
-    const upright = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#2030d0" } })
-      .composite([{ input: { create: { width: 300, height: 400, channels: 3, background: "#d02020" } }, left: 0, top: 0 }])
-      .jpeg()
-      .withMetadata({ orientation: 6 })
-      .toBuffer();
-    await page.locator("[data-snap-input=gallery]").setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: upright });
-    await expect(taken(page)).toBeVisible();
-    await page.getByRole("button", { name: "Vivid" }).click();
-    const { bytes, onTime } = await post(page);
-    expect(onTime).toBe(true);
-    const { width, height } = await sharp(bytes).metadata();
-    expect([width, height]).toEqual([400, 600]);
-    expect(strongest(await colorAt(bytes, 0.5, 0.2))).toBe(0);
-    expect(strongest(await colorAt(bytes, 0.5, 0.8))).toBe(2);
-  });
-
-  test("a file that isn't a readable picture gets a message, not a crash", async ({ page }) => {
-    await page.goto("/e2e/snap");
-    await expect(page.getByRole("button", { name: "Choose from gallery" })).toBeVisible();
-    await page.locator("[data-snap-input=gallery]").setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: Buffer.from("nope") });
-    await expect(page.getByText(/Couldn't open that photo/)).toBeVisible();
   });
 });
 
