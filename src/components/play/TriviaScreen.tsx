@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/Card";
 import { Pressable } from "@/components/ui/Pressable";
 import { useNow } from "@/hooks/useNow";
 import { usePair } from "@/hooks/usePair";
+import { useRtdbValue } from "@/hooks/useRtdbValue";
 import { useStartInvite } from "@/hooks/useStartInvite";
 import { cn } from "@/lib/cn";
 import { recordGenericResult } from "@/lib/db/games";
@@ -321,7 +322,9 @@ function LivePlay({ round, uid, friendUid, nameOf }: { round: TriviaRoundDoc & {
 
   const cursor = status.phase === "playing" ? status.cursor : null;
   const qIndex = status.phase === "playing" ? status.qIndex : -1;
-  const qStartedAt = cursor?.qStartedAt ?? 0;
+  // The cursor holds server time; everything below runs on this phone's clock.
+  const { value: clockOffset } = useRtdbValue<number>(".info/serverTimeOffset");
+  const qStartedAt = (cursor?.qStartedAt ?? 0) - (clockOffset ?? 0);
   const deadline = qStartedAt + QUESTION_MS;
   const bothAnswered = Boolean(cursor?.answered && friendUid && cursor.answered[uid] !== undefined && cursor.answered[friendUid] !== undefined);
   const timedOut = cursor ? now.getTime() > deadline + 800 : false;

@@ -12,7 +12,7 @@
 import { firebaseErrorCode } from "@/lib/diagLog";
 import { getDb, getRtdb } from "@/lib/firebase/client";
 import { addDoc, collection, doc, getDocs, limit, orderBy, query, runTransaction as fsTransaction, serverTimestamp, Timestamp, updateDoc, type CollectionReference, type DocumentReference, type Firestore } from "@/lib/firebase/fs";
-import { onValue, ref, remove, runTransaction, update, type Database } from "@/lib/firebase/rt";
+import { onValue, ref, remove, runTransaction, serverTimestamp as rtdbNow, update, type Database } from "@/lib/firebase/rt";
 import { randomSeed } from "@/lib/seeded";
 import { LIVE_COUNTDOWN_MS, pickQuestionIds, totalScore, type TriviaAnswer } from "@/lib/trivia";
 
@@ -37,6 +37,7 @@ interface LiveCursor {
   /** Current question index; absent before the start, ROUND_SIZE when done. */
   qIndex?: number;
   /** Epoch ms when the current question starts (the first one after a short countdown). */
+  /** Server time (ms), so both phones run the same clock whatever their own says. */
   qStartedAt?: number;
   startedBy?: string;
   /** uid → epoch ms when that player's client joined the live session. */
@@ -137,9 +138,13 @@ export function openLiveSession(id: string, uid: string, players: readonly strin
   let starting = false;
   let stopped = false;
   let sawNode = false;
+  let clockOffset = 0;
   const fail = (err: unknown) => {
     if (!stopped) onChange({ phase: "error", code: firebaseErrorCode(err) });
   };
+  const unsubClock = onValue(ref(rtdb, ".info/serverTimeOffset"), (snap) => {
+    clockOffset = (snap.val() as number | null) ?? 0;
+  });
   const unsub = onValue(
     node,
     (snap) => {
@@ -159,7 +164,7 @@ export function openLiveSession(id: string, uid: string, players: readonly strin
           node,
           (data: LiveCursor | null) => {
             if (!data || typeof data.qIndex === "number") return undefined; // abort: already started (or not cached yet)
-            return { ...data, qIndex: 0, qStartedAt: Date.now() + LIVE_COUNTDOWN_MS, startedBy: uid, answered: null };
+            return { ...data, qIndex: 0, qStartedAt: Date.now() + clockOffset + LIVE_COUNTDOWN_MS, startedBy: uid, answered: null };
           },
           { applyLocally: false },
         ).catch(fail);
@@ -170,6 +175,7 @@ export function openLiveSession(id: string, uid: string, players: readonly strin
   );
   return () => {
     stopped = true;
+    unsubClock();
     unsub();
   };
 }
@@ -185,7 +191,7 @@ export function advanceLive(id: string, fromIndex: number, total: number, rtdb: 
     (cur: LiveCursor | null) => {
       if (!cur || cur.qIndex !== fromIndex) return undefined; // abort: someone else advanced first
       const next = cur.qIndex + 1 >= total ? total : cur.qIndex + 1;
-      return { ...cur, qIndex: next, qStartedAt: Date.now(), answered: null };
+      return { ...cur, qIndex: next, qStartedAt: rtdbNow() as unknown as number, answered: null };
     },
     { applyLocally: false },
   ).then(() => undefined);

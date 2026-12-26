@@ -126,7 +126,7 @@ function CapsuleCard({ capsule, uid, now, authorName, openerName }: { capsule: C
       <div className="flex flex-wrap gap-2">
         {!body && (unlocked || mine) && (
           <Button onClick={open} disabled={busy} variant={unlocked ? "primary" : "soft"} className="px-5">
-            {busy ? "Opening…" : opened || mine ? "Read" : "Open"}
+            {busy ? "Opening…" : opened || !unlocked ? "Read" : "Open"}
           </Button>
         )}
         {mine && !unlocked && (

@@ -339,13 +339,6 @@ async function morningDigest(ctx: Ctx, pair: PairDoc) {
 }
 
 /**
- * Monthly recap on the 1st at 09:00 ROOM_TZ: last month's messages per person
- * (two count() queries), games won / drawn (three), stickers earned, the
- * month's longest streak and the favourite ping, as one "recap" chat line.
- * Then `streak.monthBest` restarts from the current count and the ping
- * counts are snapshotted on `pair.recap` so next month can diff them.
- */
-/**
  * 09:30 ROOM_TZ, once a day: read the version markers out of the live
  * Firestore and RTDB rules and compare them with the version this deployment
  * was built from (see lib/rulesVersion). On a mismatch the owner (first
@@ -477,6 +470,13 @@ async function housekeeping(ctx: Ctx, minutes: number, pair: PairDoc) {
   });
 }
 
+/**
+ * Monthly recap on the 1st at 09:00 ROOM_TZ: last month's messages per person
+ * (two count() queries), games won / drawn (three), stickers earned, the
+ * month's longest streak and the favourite ping, as one "recap" chat line.
+ * Then `streak.monthBest` restarts from the current count and the ping
+ * counts are snapshotted on `pair.recap` so next month can diff them.
+ */
 async function monthlyRecap(ctx: Ctx, minutes: number, pair: PairDoc) {
   if (ctx.today.slice(8) !== "01" || !inWindow(minutes, REMINDERS_AT)) return;
   const prevMonthKey = addDays(ctx.today, -1).slice(0, 7); // yyyy-MM of the month that just ended

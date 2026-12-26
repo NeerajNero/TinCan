@@ -3,6 +3,8 @@
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
 ## 2026-12-26
+- **fix: live trivia clock**. Questions are timed by server time, so two phones whose own clocks differ get the same countdown and the same 15 seconds.
+- **fix**: my own capsule says "Open" once it is unlocked (it said "Read"); messages deleted for me no longer count in the unread divider. Spec: `lamp/{uid}` is written by either person, as the rules and the lamp always had it.
 - **fix: events of several days** stay in Upcoming, editable, until their last day (a second bounded listener on `endDate`), and Home's countdown moves on by itself when the event it showed is over (03:00 tick).
 - **fix: rematch**. Both people tapping Rematch now land in one game (`games/{id}.rematchId`); the push always goes to the other person (it was dropped when the asker had moved first) and says correctly who starts.
 - **fix: chess** is drawn when the same position comes up a third time (`ChessState.positions`; games already running count from their next move). **Battleship** no longer writes the length of a ship that is only hit into the shared game.

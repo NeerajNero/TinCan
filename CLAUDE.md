@@ -337,7 +337,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
 `timer/main`: {mode(focus|break), endsAt, startedBy, running}
 `cook/{recipeId}`: {checked{stepIdx:true}, by}
 `twenty/{gameId}`: {holderUid, secret, questionsAsked, status}
-`trivia/{roundId}`: {joined{uid: ms}, qIndex?, qStartedAt?, startedBy?, answered{uid: choice}} — the live duel cursor (see Trivia duel)
+`trivia/{roundId}`: {joined{uid: ms}, qIndex?, qStartedAt? (server ms), startedBy?, answered{uid: choice}} — the live duel cursor (see Trivia duel)
 `meta/rulesVersion`: the RULES_VERSION string the last deploy stamped (written by `pnpm rules:stamp` through the CLI, admin
   access; clients read only). Its `.validate` pins the version the live rules were built from, which the drift check reads.
 `invites/{uid}/{pushId}`: {from, activity, label, route, at} — a queue like pings; the receiver shows a Join / Not now toast and deletes it
@@ -701,7 +701,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
 - RULES_VERSION: `scripts/build-rules.mjs` embeds the hash of the two templates (`scripts/lib/rules-version.mjs`, 8 hex)
   as `// RULES_VERSION …` in `firestore.rules` and as `meta/rulesVersion`'s `.validate` in the RTDB rules; `next.config.ts`
   puts the same hash in `NEXT_PUBLIC_RULES_VERSION`, so the tick and Diagnostics can tell live rules from the build's.
-- RTDB: `presence/{uid}`, `typing/{uid}`, `cursors/{uid}`, `lamp/{uid}` writable only by `uid`;
+- RTDB: `presence/{uid}`, `typing/{uid}`, `cursors/{uid}` writable only by `uid`; `lamp/{uid}` by either (lighting my lamp writes the friend's);
   `pings/{uid}` and `invites/{uid}` children creatable by the other user (`from == auth.uid`, validated
   shape, `route` a same-origin path) and deletable by the owner, `invites/{uid}` readable by the owner only;
   shared nodes writable by both allowlisted users. `trivia/{id}`: `qIndex`/`qStartedAt` numbers, `startedBy`
