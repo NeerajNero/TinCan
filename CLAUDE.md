@@ -107,7 +107,7 @@ into one row. There is no swipe-down gesture and no top-anchored panel.
   now ≥ `pair.snap.todayAt`, my entry for today doesn't exist and this device hasn't dismissed today's prompt
   (localStorage `tincan:snap-dismissed` = dateKey), a full-screen Snap takeover covers Home with a 2-minute
   countdown from the moment it appears; a photo taken inside it marks `onTime: true`, after it `later: true`. "Not now"
-  dismisses for the day and leaves the card's "Post today's snap". The friend's blur rule and the streak are unchanged.
+  dismisses for the day and leaves the card's "Post today's snap"; with a photo waiting to be posted it asks first. The friend's blur rule and the streak are unchanged.
 - There is no "while you were away" digest card (removed 2026-11-03): the Notifications inbox under the bell is the
   one place for what happened while the app was closed. The morning-digest push (`lib/digest`) is unchanged.
 - Ping row: 4 big bouncy buttons — Thinking of you 💭, Hug 🤗, High-five ✋, Wave 👋.

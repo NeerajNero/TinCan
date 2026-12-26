@@ -21,10 +21,10 @@ const record: SendSnap = async ({ file, caption, timing }) => {
 
 /** Test-only: the real takeover (camera, looks, review, editor) with the upload replaced. */
 export function SnapHarness() {
-  const [posted, setPosted] = useState(false);
+  const [ended, setEnded] = useState<"posted" | "dismissed" | null>(null);
   return (
     <ToastProvider>
-      {posted ? <p data-posted>Posted</p> : <SnapTakeover today="2026-12-23" uid="me" friendName="Sam" friendPosted={false} onPosted={() => setPosted(true)} onDismiss={() => undefined} send={record} />}
+      {ended === "posted" ? <p data-posted>Posted</p> : ended ? <p data-dismissed>Dismissed</p> : <SnapTakeover today="2026-12-23" uid="me" friendName="Sam" friendPosted={false} onPosted={() => setEnded("posted")} onDismiss={() => setEnded("dismissed")} send={record} />}
     </ToastProvider>
   );
 }

@@ -68,6 +68,28 @@ test.describe("camera allowed", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Not now closes at once, but asks while a photo is waiting", async ({ page }) => {
+    const notNow = page.getByRole("button", { name: "Not now" });
+    await page.goto("/e2e/snap");
+    await started(page);
+    await notNow.click();
+    await expect(page.locator("[data-dismissed]")).toBeVisible();
+
+    await page.goto("/e2e/snap");
+    await started(page);
+    await shutter(page).click();
+    await expect(taken(page)).toBeVisible();
+    await notNow.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Leave without posting your photo?" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    await expect(taken(page)).toBeVisible();
+    await expect(page.getByText("Leave without posting your photo?")).toHaveCount(0);
+    await notNow.click();
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect(page.locator("[data-dismissed]")).toBeVisible();
+    expect(await page.evaluate(() => window.__snap?.length ?? 0)).toBe(0);
+  });
+
   test("swiping the picture changes the look, wrapping round", async ({ page }) => {
     await page.goto("/e2e/snap");
     await started(page);

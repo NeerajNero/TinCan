@@ -2,6 +2,9 @@
 
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
+## 2026-12-26
+- **fix: "Not now" no longer loses a photo** waiting in the snap takeover: it asks "Leave without posting your photo?" (Keep it / Leave). With no photo waiting it closes at once, as before.
+
 ## 2026-12-23
 - **feat: photo editor in the daily snap**. After the shot, or a photo from the gallery or the phone's camera, "Stickers, text and pen" opens the editor (Home takeover and `/snap`), and Post uploads the finished photo through the same compress, upload and post steps. The countdown stays on screen while editing, and once a photo is taken in time it says "Taken in time" instead of still asking to snap it (`snapPrompt`); on time still goes by the shutter or the pick. Retake asks before dropping edits, a photo that can't be rendered is not posted and keeps its edits, and Android's back button or gesture asks (editor) or returns to the camera (photo) instead of leaving the page (new `hooks/useCloseRequest`). No change to rules, indexes, CSP, uploads or stored data.
 - **change: Camera check removed from More**, for both people, now that the camera and the editor have been tried on a phone: `CameraCheck`, `TestPhoto`, the friend's Camera card, `cameraPermission` and the harness's `?check=1`. Its tests moved to the daily snap: `snap-editor.spec.ts` now runs in the takeover, always without Arial. Only the check of the panel's own permission and resolution rows went with it.
