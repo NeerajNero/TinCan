@@ -159,11 +159,11 @@ h3,
 /*
  * The snap camera's picture (and the taken photo): the column width, shrunk so
  * the looks, shutter and caption under it stay on screen. `--snap-chrome` is
- * what surrounds it, `--snap-aspect` its width / height.
+ * what surrounds it, `--snap-extra` any further row, `--snap-aspect` its width / height.
  */
 @utility snap-picture {
   aspect-ratio: var(--snap-aspect, 0.75);
-  width: min(100%, max(200px, calc((100dvh - var(--snap-chrome, 26rem)) * var(--snap-aspect, 0.75))));
+  width: min(100%, max(200px, calc((100dvh - var(--snap-chrome, 26rem) - var(--snap-extra, 0rem)) * var(--snap-aspect, 0.75))));
 }
 
 /* Keys and option buttons: no double-tap zoom, no selection, no long-press callout, no grey flash. */

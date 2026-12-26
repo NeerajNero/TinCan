@@ -4,6 +4,7 @@ import { Eraser, PaintBucket, Pencil, Scaling, Sticker, Trash2, Type, Undo2, X }
 import { useEffect, useRef, useState } from "react";
 
 import { EditedPhoto } from "@/components/snap/EditedPhoto";
+import { Swatches } from "@/components/snap/Swatches";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Portal, Z } from "@/components/ui/Portal";
@@ -511,16 +512,4 @@ export function SnapEditor({ frame, look, initial, status, onDone, onCancel }: S
 
 function IconButton({ label, ...props }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return <Pressable aria-label={label} title={label} className="tap grid shrink-0 place-items-center rounded-full bg-surface-2 text-text disabled:opacity-40" {...props} />;
-}
-
-function Swatches({ name, value, onChange }: { name: string; value: string; onChange: (color: string) => void }) {
-  return (
-    <div role="group" aria-label={name} className="flex">
-      {EDIT_COLORS.map((c) => (
-        <Pressable key={c.value} aria-label={c.name} aria-pressed={c.value === value} onClick={() => onChange(c.value)} className="tap grid shrink-0 place-items-center">
-          <span className={cn("size-7 rounded-full border-2 border-surface shadow-[0_0_0_1px_var(--muted)]", c.value === value && "shadow-[0_0_0_3px_var(--accent)]")} style={{ backgroundColor: c.value }} />
-        </Pressable>
-      ))}
-    </div>
-  );
 }

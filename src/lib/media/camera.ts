@@ -7,7 +7,8 @@
 export type CameraFacing = "environment" | "user";
 
 /** Why there is no live picture. */
-export type CameraFailure = "denied" | "none" | "busy" | "unsupported";
+export const CAMERA_FAILURES = ["denied", "none", "busy", "unsupported"] as const;
+export type CameraFailure = (typeof CAMERA_FAILURES)[number];
 
 /** The part of `navigator.mediaDevices` used here, so tests can pass a fake. */
 type Devices = Pick<MediaDevices, "getUserMedia">;

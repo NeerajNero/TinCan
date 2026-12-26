@@ -10,7 +10,7 @@ export const SNAP_ASPECT = 3 / 4;
 /** Longest edge kept before `compressImage` brings it down to the upload size. */
 const MAX_EDGE = 1440;
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -35,7 +35,7 @@ export function frameTransform(w: number, mirrored: boolean): [number, number, n
   return mirrored ? [-1, 0, 0, 1, w, 0] : [1, 0, 0, 1, 0, 0];
 }
 
-function canvasOf(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+export function canvasOf(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
