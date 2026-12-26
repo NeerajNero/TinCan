@@ -3,6 +3,7 @@
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
 ## 2026-12-26
+- **fix: `pnpm rules:stamp` on Windows**. The version is passed on stdin; as an argument it lost its quotes, so the last step of `pnpm rules:deploy` failed there after the rules had deployed.
 - **Search in chat**: 🔍 in the chat header finds words and photo captions, a thousand messages at a time, and opens the conversation around a result. New `/e2e/chat-search` harness and spec.
 - **Reminders before events**: an Upcoming event can remind whoever it is for the evening before, that morning or an hour before (`events.remind`, push `event-reminder` with its own toggle, a new tick job). **Rules change**: `events` accepts `remind`.
 - **fix: live trivia clock**. Questions are timed by server time, so two phones whose own clocks differ get the same countdown and the same 15 seconds.

@@ -25,7 +25,12 @@ if (!project) {
   process.exit(1);
 }
 const version = rulesVersion(root);
-const res = spawnSync("firebase", ["database:set", "--force", "--project", project, "--data", JSON.stringify(version), "/meta/rulesVersion"], { stdio: "inherit", shell: process.platform === "win32" });
+// The value goes through stdin: with `shell: true` (needed for firebase.cmd) Windows strips the quotes from a `--data` argument.
+const res = spawnSync("firebase", ["database:set", "--force", "--project", project, "/meta/rulesVersion"], {
+  input: JSON.stringify(version),
+  stdio: ["pipe", "inherit", "inherit"],
+  shell: process.platform === "win32",
+});
 if (res.status !== 0) {
   console.error(`rules-stamp: firebase database:set failed (exit ${res.status ?? "signal"}).`);
   process.exit(res.status ?? 1);
