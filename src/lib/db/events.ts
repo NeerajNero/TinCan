@@ -15,6 +15,11 @@ export function eventsQuery(today: DateKey, after: QueryDocumentSnapshot<EventDo
     : query(eventsCol(), where("date", ">=", today), orderBy("date", "asc"), limit(EVENTS_PAGE));
 }
 
+/** Events whose last day is today or later; the ones that began earlier are what `eventsQuery` leaves out. One-day events have no `endDate`. */
+export function runningEventsQuery(today: DateKey): Query<EventDoc> {
+  return query(eventsCol(), where("endDate", ">=", today), orderBy("endDate", "asc"), limit(EVENTS_PAGE));
+}
+
 /** The writer keeps `pair/main.nextCountdown` current from the list it already holds, so Home needs no events listener. */
 async function mirror(events: EventWithId[], today: DateKey, prev: CountdownSummary | null | undefined): Promise<void> {
   const next = countdownSummaryFrom(events, today);

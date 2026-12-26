@@ -18,7 +18,7 @@ import { buildAgenda, UPCOMING_INLINE_DAYS, type AgendaItem, type EventWithId } 
 
 type Editor = { kind: "new" } | { kind: "edit"; event: EventWithId } | { kind: "busy" } | null;
 
-/** Plan → Upcoming (phase 29): the next 7 days inline over the one events listener, with Add, Mark busy and See all. */
+/** Plan → Upcoming (phase 29): the next 7 days inline from the events listeners, with Add, Mark busy and See all. */
 export function UpcomingSection({ today }: { today: string }) {
   const { uid, me, friend, friendUid, pair } = usePair();
   const preset = useRelationship();

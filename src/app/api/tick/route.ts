@@ -24,7 +24,8 @@ import { liveRulesStatus } from "@/lib/server/rulesDrift";
 import { claimRun, deliverOne, releaseRun } from "@/lib/server/tickJobs";
 import { pickSnapMinute, SNAP_RETENTION_DAYS, SNAP_WINDOW_MS } from "@/lib/snap";
 import { swallow } from "@/lib/swallow";
-import { DEFAULT_DIGEST_HOUR, type MilestoneDoc, type PairDoc } from "@/lib/types";
+import { DEFAULT_DIGEST_HOUR, type EventDoc, type MilestoneDoc, type PairDoc } from "@/lib/types";
+import { countdownSummaryFrom, EVENTS_PAGE } from "@/lib/upcoming";
 
 export const dynamic = "force-dynamic";
 
@@ -405,7 +406,22 @@ const SWEEP_CURSOR = "tickLog/snap-sweep";
  * asset + doc) unless an entry was saved to memories (a day with no entries
  * left loses its summary too), and each inbox keeps its newest 200 rows.
  */
-async function housekeeping(ctx: Ctx, minutes: number) {
+/** The countdown event Home shows is over: move the mirror on to the next one, which otherwise waits for somebody to edit an event. */
+async function refreshCountdown(ctx: Ctx, pair: PairDoc): Promise<string | null> {
+  const shown = pair.nextCountdown;
+  if (!shown || (shown.endDate ?? shown.date) >= ctx.today) return null;
+  const db = adminDb();
+  const pages = await Promise.all([
+    db.collection("events").where("date", ">=", ctx.today).orderBy("date").limit(EVENTS_PAGE).get(),
+    db.collection("events").where("endDate", ">=", ctx.today).orderBy("endDate").limit(EVENTS_PAGE).get(),
+  ]);
+  const docs = pages.flatMap((s) => s.docs);
+  const next = countdownSummaryFrom(docs.map((d) => ({ id: d.id, ...(d.data() as EventDoc) })), ctx.today);
+  if (!ctx.dry) await db.doc("pair/main").update({ nextCountdown: next });
+  return next ? "countdown moved on to the next event" : "finished countdown cleared";
+}
+
+async function housekeeping(ctx: Ctx, minutes: number, pair: PairDoc) {
   if (!inWindow(minutes, HOUSEKEEPING_AT)) return;
   await once(ctx, "housekeeping", `housekeeping-${ctx.today}`, async () => {
     const db = adminDb();
@@ -455,6 +471,8 @@ async function housekeeping(ctx: Ctx, minutes: number) {
       await batch.commit();
     }
     if (prunedRows) notes.push(`${prunedRows} inbox row(s) beyond the newest ${INBOX_KEEP} removed`);
+    const countdown = await refreshCountdown(ctx, pair);
+    if (countdown) notes.push(countdown);
     return notes.length ? notes.join("; ") : "nothing to clean";
   });
 }
@@ -542,7 +560,7 @@ export async function GET(req: Request) {
       ["rules-drift", () => rulesDrift(ctx, minutes)],
       ["snap-schedule", () => snapSchedule(ctx, minutes, pair)],
       ["snap-time", () => snapTime(ctx, pair)],
-      ["housekeeping", () => housekeeping(ctx, minutes)],
+      ["housekeeping", () => housekeeping(ctx, minutes, pair)],
     ];
     // One after the other, but a job that fails doesn't take the later ones with it.
     const failed: string[] = [];

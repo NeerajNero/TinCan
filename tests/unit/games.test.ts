@@ -59,6 +59,18 @@ describe("checkers", () => {
 });
 
 describe("chess", () => {
+  it("draws when the same position comes up a third time", () => {
+    let state = chess.initialState();
+    const shuffle = [["g1", "f3"], ["g8", "f6"], ["f3", "g1"], ["f6", "g8"]] as const;
+    for (const [from, to] of shuffle) state = chess.applyMove(state, { from, to });
+    expect(chess.status(state).status).toBe("ongoing");
+    for (const [from, to] of shuffle) state = chess.applyMove(state, { from, to });
+    expect(chess.status(state)).toEqual({ status: "draw" });
+  });
+  it("forgets earlier positions after a pawn move", () => {
+    const state = chess.applyMove(chess.applyMove(chess.initialState(), { from: "g1", to: "f3" }), { from: "e7", to: "e5" });
+    expect(state.positions).toHaveLength(1);
+  });
   it("promotes a pawn (queen by default, or the piece asked for)", () => {
     const state: ChessState = { fen: "8/P6k/8/8/8/8/8/K7 w - - 0 1", history: [], lastMove: null };
     const promo = chess.legalMoves(state).filter((m) => m.from === "a7" && m.to === "a8");

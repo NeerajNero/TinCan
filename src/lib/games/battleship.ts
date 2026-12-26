@@ -114,7 +114,7 @@ export function applyShot(state: BattleshipState, by: Player, cell: number, targ
   const sunk = result === "sunk" && ship ? { ...state.sunk, [target]: [...state.sunk[target], { len: ship.len, cells: cellsOf(ship) }] } : state.sunk;
   const done = allSunk(targetFleet, shots[by]);
   return {
-    state: { ...state, shots, sunk, last: { by, cell, result, ...(ship ? { len: ship.len } : {}) }, phase: done ? "done" : "firing", turn: done ? by : target },
+    state: { ...state, shots, sunk, last: { by, cell, result, ...(result === "sunk" && ship ? { len: ship.len } : {}) }, phase: done ? "done" : "firing", turn: done ? by : target },
     result,
   };
 }

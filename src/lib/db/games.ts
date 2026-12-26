@@ -14,7 +14,7 @@ import { initialStateFor, loadEngine, optionsOf, other, type GameOptions, type G
 import { battleshipMyMove, fleetValid, markReady, type BattleshipState, type Ship, type ShotResult } from "@/lib/games/battleship";
 import { gameInfo, resultLine, type ResultGame } from "@/lib/games/catalog";
 import { currentRound, hangmanMover, hangmanWordError, normalizeHangmanWord, startHangmanRound, type HangmanState } from "@/lib/games/hangman";
-import { describeResult, opponentOf, playerOf, resultForRecipient, uidOf, type EndReason, type GameNode, type LiveGame } from "@/lib/games/node";
+import { describeResult, opponentOf, playerOf, rematchBody, resultForRecipient, uidOf, type EndReason, type GameNode, type LiveGame } from "@/lib/games/node";
 import { recordTogetherEvent } from "@/lib/garden";
 import { notify } from "@/lib/notify";
 import { swallow } from "@/lib/swallow";
@@ -107,9 +107,21 @@ export function declineGame(id: string): Promise<void> {
   return update(ref(getRtdb(), gamePath(id)), { status: "declined", open: false, endReason: null });
 }
 
-/** Rematch: same two players (and board options), colours swapped, straight to active. */
-export async function rematch(from: LiveGame): Promise<string> {
+/**
+ * Rematch: same two players (and board options), colours swapped, straight to
+ * active. The finished game remembers its rematch, so when both people tap the
+ * button they land in the same new game.
+ */
+export async function rematch(from: LiveGame, me: string): Promise<string> {
   const node = rtdbPush(gamesRef());
+  const id = node.key as string;
+  const claim = await runTransaction(ref(getRtdb(), gamePath(from.id)), (current: GameNode | null) => {
+    if (!current) return current;
+    if (current.rematchId) return;
+    return { ...current, open: false, rematchId: id } satisfies GameNode;
+  });
+  const existing = (claim.snapshot.val() as GameNode | null)?.rematchId;
+  if (existing && existing !== id) return existing;
   const g: Omit<GameNode, "createdAt" | "lastMoveAt"> = {
     type: from.type,
     state: JSON.stringify(initialStateFor(from.type, optionsOf(from.type, from.state))),
@@ -117,16 +129,16 @@ export async function rematch(from: LiveGame): Promise<string> {
     players: { first: from.players.second, second: from.players.first },
     status: "active",
     open: true,
-    createdBy: from.players.first,
+    createdBy: me,
     moves: 0,
     winnerId: null,
     endReason: null,
     rematchOf: from.id,
   };
   await update(node, { ...g, createdAt: rtdbNow(), lastMoveAt: rtdbNow() });
-  await update(ref(getRtdb(), gamePath(from.id)), { open: false });
-  void notify("yourTurn", { toUid: from.players.second === g.players.first ? from.players.first : from.players.second, body: `Rematch at ${gameInfo(from.type).name}! ${g.players.first === from.players.second ? "You move first." : "They move first."}`, data: { url: gameRoute(node.key as string) } });
-  return node.key as string;
+  const friend = opponentOf(from, me);
+  void notify("yourTurn", { toUid: friend, body: rematchBody(from, friend), data: { url: gameRoute(id) } });
+  return id;
 }
 
 /* ── moves ─────────────────────────────────────────────────────────────── */

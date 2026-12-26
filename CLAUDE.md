@@ -166,7 +166,8 @@ Open-when envelopes, Mood history (calendar for both).
 - Countdowns: any event with `countdown: true` counts down; the writer mirrors the nearest one onto
   `pair/main.nextCountdown`, so Home reads it with no extra listener. Adding an event sends the `event-added` push
   (toggle, default on) → inbox row "📅 added: Exam · 14 Nov".
-- Listener budget: Plan opens exactly one new bounded listener (`events` where `date ≥ today`, by date, limit 50), only
+- Listener budget: Plan opens two bounded listeners on `events` (`date ≥ today` by date, and `endDate ≥ today` by end
+  date for events of several days that already began; limit 50 each), only
   while a Plan screen is mounted; lists and trips still load only when opened.
 - Removed in phase 29: the Call-time finder (`availability`), Gift ideas and To-do (`scripts/cleanup-plan.mjs` deletes
   their leftover docs; dry run by default, `--yes` to apply).
@@ -451,7 +452,8 @@ Every trivia question also carries an `explanation`. Word definitions are static
       (default off; the in-app takeover is the prompt).
   13. 03:00 ROOM_TZ housekeeping (`tickLog/housekeeping-{dateKey}`): notes past `expiresAt` are nulled; snap days
       older than 60 days lose their entries (Cloudinary asset + doc) unless `savedToMemories`, and the summary when
-      nothing is left (≤ 20 days per run); each `inbox/{uid}/items` keeps its newest 200 rows. The morning digest also
+      nothing is left (≤ 20 days per run); each `inbox/{uid}/items` keeps its newest 200 rows; a finished
+      `pair.nextCountdown` moves on to the next countdown event. The morning digest also
       mentions today's snap when its window has passed and the person hasn't posted.
 - Dry run: `pnpm tick:dry` prints what would be sent without sending.
 
@@ -550,13 +552,14 @@ Every trivia question also carries an `explanation`. Word definitions are static
   seed's lunar dates import with it; a "Date needs checking" switch in the editor sets it): the list shows
   "⚠️ check the date" + "Looks right ✓", editing the date clears it, and the tick reminds 7 days before.
 - **Upcoming** (phase 29): see Plan. Pure parts in `lib/upcoming.ts` (agenda merge and grouping, the countdown selector,
-  the mirrored summary, wording); writes in `lib/db/events.ts`; the one listener in `hooks/useEvents`.
+  the mirrored summary, wording); writes in `lib/db/events.ts`; the two listeners in `hooks/useEvents`.
 - **Lists**: two shared kinds (Bucket list, Wishlist), check-off, reorder by drag, who-added avatar.
 - **Trips**: simple day/stop planner; countdown on Home uses the nearest upcoming trip if
   `nextMeetup` is empty.
 - **Turn-based games** (tic-tac-toe, connect four, chess via chess.js, checkers, dots and boxes, hangman,
   battleship): lobby creates a game in RTDB, friend gets "your turn" pushes, results saved to `gameResults`,
-  head-to-head record shown in Play. Rematch button (keeps the board options). Each board is its own chunk.
+  head-to-head record shown in Play. Rematch button (keeps the board options; both tapping it opens one game). Chess is
+  also drawn when a position comes up for the third time. Each board is its own chunk.
   **Dots and Boxes**: 5×5 dots (default) or 6×6 chosen in a lobby sheet; tap the gap between two dots;
   completing a box scores it and keeps the turn; most boxes wins (equal = draw). **Hangman**: best of three,
   roles alternate (inviter sets round 1); the setter types a word or short phrase (letters and spaces, ≤ 20) or

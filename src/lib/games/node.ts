@@ -25,6 +25,8 @@ export interface GameNode {
   winnerId: string | null;
   endReason: EndReason | null;
   rematchOf?: string;
+  /** The rematch of this game, once either person asked for one. */
+  rematchId?: string;
   /** Set when finished; the game stays listed (open) for a few hours, then the tick closes it. */
   finishedAt?: number;
 }
@@ -46,6 +48,9 @@ export function resultForRecipient(game: GameNode, recipient: string, nameOf: (u
   if (game.endReason === "resign") return won ? `${meta.emoji} ${nameOf(otherUid)} resigned at ${meta.name} — you win 🎉` : `${meta.emoji} You resigned at ${meta.name}`;
   return won ? `${meta.emoji} You won at ${meta.name} 🎉` : `${meta.emoji} ${nameOf(otherUid)} won at ${meta.name}`;
 }
+
+/** The push for the person who didn't tap Rematch: the seats swap, so whoever went second now starts. */
+export const rematchBody = (from: GameNode, recipient: string): string => `Rematch at ${gameInfo(from.type).name}! ${from.players.second === recipient ? "You move first." : "They move first."}`;
 
 /** Nickname-aware line, posted to chat when a board game ends. */
 export function describeResult(game: GameNode, nameOf: (uid: string) => string): string {

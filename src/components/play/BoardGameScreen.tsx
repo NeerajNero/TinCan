@@ -185,7 +185,7 @@ export function BoardGameScreen({ gameId }: { gameId: string }) {
           <m.div key="done" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
             <Card className="flex flex-col items-center gap-3 text-center">
               <p className="font-heading text-xl font-semibold">{describeResult(game, nameOf)}</p>
-              <Button onClick={() => void rematch(game).then((id) => router.push(gameRoute(id)))} className="px-6">
+              <Button onClick={() => void rematch(game, uid).then((id) => router.push(gameRoute(id)))} className="px-6">
                 Rematch
               </Button>
             </Card>

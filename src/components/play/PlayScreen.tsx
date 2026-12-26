@@ -340,7 +340,7 @@ export function PlayScreen() {
                     </span>
                   </span>
                 </Link>
-                <Button onClick={() => void rematch(g).then((id) => router.push(gameRoute(id)))} disabled={Boolean(openByType(g.type))} className="px-4 py-2 text-sm">
+                <Button onClick={() => void rematch(g, uid).then((id) => router.push(gameRoute(id)))} disabled={Boolean(openByType(g.type))} className="px-4 py-2 text-sm">
                   Rematch
                 </Button>
               </Card>

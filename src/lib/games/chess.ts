@@ -7,6 +7,8 @@ export interface ChessState {
   fen: string;
   history: string[];
   lastMove: { from: string; to: string } | null;
+  /** Positions since the last capture or pawn move, the current one last: a FEN alone can't show a repetition. */
+  positions?: string[];
 }
 export interface ChessMove {
   from: Square;
@@ -18,10 +20,19 @@ function load(state: ChessState): Chess {
   return new Chess(state.fen);
 }
 
+/** Same pieces, side to move, castling and en passant rights: the FEN without its two counters. */
+const positionOf = (fen: string) => fen.split(" ").slice(0, 4).join(" ");
+
+/** The current position has stood on the board three times. */
+function repeated(state: ChessState): boolean {
+  const now = positionOf(state.fen);
+  return (state.positions ?? []).filter((p) => p === now).length >= 3;
+}
+
 function status(state: ChessState): GameStatus {
   const c = load(state);
   if (c.isCheckmate()) return { status: "win", winner: c.turn() === "w" ? "second" : "first" };
-  if (c.isDraw() || c.isStalemate()) return { status: "draw" };
+  if (c.isDraw() || c.isStalemate() || repeated(state)) return { status: "draw" };
   return { status: "ongoing" };
 }
 
@@ -39,7 +50,10 @@ export const chess: Engine<ChessState, ChessMove> = {
   applyMove(state, move) {
     const c = load(state);
     const made = c.move({ from: move.from, to: move.to, promotion: move.promotion ?? "q" });
-    return { fen: c.fen(), history: [...(state.history ?? []), made.san], lastMove: { from: made.from, to: made.to } };
+    const fen = c.fen();
+    // A capture or pawn move resets the half-move clock, and nothing before it can come back.
+    const earlier = fen.split(" ")[4] === "0" ? [] : (state.positions ?? [positionOf(state.fen)]);
+    return { fen, positions: [...earlier, positionOf(fen)], history: [...(state.history ?? []), made.san], lastMove: { from: made.from, to: made.to } };
   },
 };
 

@@ -140,3 +140,14 @@ it("reminds about a trip a week ahead though an old meetup date is still set", a
   await tick();
   expect(pushes("meetup").sort()).toEqual(["me", "sam"]);
 });
+
+it("moves Home's countdown on when the event it showed is over", async () => {
+  const event = (over: object) => ({ title: "Exam", who: "both", note: "", countdown: true, createdBy: "me", createdAt: null, ...over });
+  Object.assign(db.docs.get("pair/main")!, { nextCountdown: { id: "old", title: "Old", date: "2026-11-08", who: "both" } });
+  db.docs.set("events/old", event({ date: "2026-11-08" }));
+  db.docs.set("events/quiet", event({ date: "2026-11-11", countdown: false }));
+  db.docs.set("events/next", event({ date: "2026-11-14" }));
+  at("2026-11-10T03:05:00Z");
+  await tick();
+  expect(db.docs.get("pair/main")!.nextCountdown).toMatchObject({ id: "next", date: "2026-11-14" });
+});

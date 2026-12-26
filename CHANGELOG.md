@@ -3,6 +3,9 @@
 Newest first. Every behaviour change adds a line here in the same commit (see `docs/adding-a-feature.md` → Finish). Dates are commit dates.
 
 ## 2026-12-26
+- **fix: events of several days** stay in Upcoming, editable, until their last day (a second bounded listener on `endDate`), and Home's countdown moves on by itself when the event it showed is over (03:00 tick).
+- **fix: rematch**. Both people tapping Rematch now land in one game (`games/{id}.rematchId`); the push always goes to the other person (it was dropped when the asker had moved first) and says correctly who starts.
+- **fix: chess** is drawn when the same position comes up a third time (`ChessState.positions`; games already running count from their next move). **Battleship** no longer writes the length of a ship that is only hit into the shared game.
 - **fix: trivia results**. A live duel is now always recorded once: both phones used to think the other was still playing, so the win record and chat line could be missed, and a round could stick on "Tallying…" when a phone had missed a question. `submitAnswers` is a transaction that names one finisher, missed questions count as timeouts, and a failed save offers "Try again".
 - **fix: scheduled messages and jobs**. A scheduled message is delivered exactly once, even when its push fails or two ticks overlap. `/api/tick` jobs claim their key first, retry when they failed before sending, no longer stop each other, and report failures (`failed`, 500). A past meetup date no longer hides the reminder for an upcoming trip, and the 60-day snap sweep moves past days kept for a saved photo.
 - **fix: pings and invites after a bad connection**. Opening the app offline left them dead until a reload; both now use `lib/queueListener`.
