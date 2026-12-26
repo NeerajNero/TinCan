@@ -24,8 +24,8 @@ import { liveRulesStatus } from "@/lib/server/rulesDrift";
 import { claimRun, deliverOne, releaseRun } from "@/lib/server/tickJobs";
 import { pickSnapMinute, SNAP_RETENTION_DAYS, SNAP_WINDOW_MS } from "@/lib/snap";
 import { swallow } from "@/lib/swallow";
-import { DEFAULT_DIGEST_HOUR, type EventDoc, type MilestoneDoc, type PairDoc } from "@/lib/types";
-import { countdownSummaryFrom, EVENTS_PAGE } from "@/lib/upcoming";
+import { DEFAULT_DIGEST_HOUR, EVENT_BOTH, type EventDoc, type MilestoneDoc, type PairDoc } from "@/lib/types";
+import { countdownSummaryFrom, EVENTS_PAGE, reminderLine, reminderMoment } from "@/lib/upcoming";
 
 export const dynamic = "force-dynamic";
 
@@ -196,6 +196,29 @@ async function reminders(ctx: Ctx, minutes: number, pair: PairDoc) {
     }
     return notes.length ? notes.join("; ") : "nothing today";
   });
+}
+
+/** How long after its moment a reminder may still go out, for a cron run that came late. */
+const EVENT_REMINDER_LATE_MS = 45 * 60 * 1000;
+
+/** Every tick: events of today and tomorrow whose own reminder has come due → whoever the event is for, once per moment (a moved event reminds again). */
+async function eventReminders(ctx: Ctx) {
+  const snap = await adminDb().collection("events").where("date", ">=", ctx.today).where("date", "<=", addDays(ctx.today, 1)).orderBy("date").limit(EVENTS_PAGE).get();
+  for (const d of snap.docs) {
+    const ev = d.data() as EventDoc;
+    const moment = reminderMoment(ev);
+    if (!moment) continue;
+    const due = fromZonedTime(`${moment.date}T${moment.time}:00`, ctx.roomTz).getTime();
+    const late = ctx.now.getTime() - due;
+    // An event added after its reminder's moment has nothing left to remind about.
+    if (late < 0 || late >= EVENT_REMINDER_LATE_MS || (ev.createdAt?.toMillis() ?? 0) > due) continue;
+    const key = `event-reminder-${d.id}-${moment.date}-${moment.time.replace(":", "")}`;
+    await once(ctx, "event-reminder", key, async () => {
+      const to = ev.who === EVENT_BOTH ? ctx.uids : ctx.uids.filter((u) => u === ev.who);
+      for (const uid of to) await push(ctx, uid, "event-reminder", { title: `${ev.emoji || "📅"} ${ev.title}`, body: reminderLine(ev, ctx.today), data: { tag: key } });
+      return `reminded ${to.length} about an event`;
+    });
+  }
 }
 
 const VERIFY_AHEAD_DAYS = 7;
@@ -552,6 +575,7 @@ export async function GET(req: Request) {
       ["streak-risk", () => streakRisk(ctx, minutes, pair)],
       ["capsules", () => capsulesUnlocked(ctx)],
       ["reminders", () => reminders(ctx, minutes, pair)],
+      ["event-reminders", () => eventReminders(ctx)],
       ["verify-date", () => verifyDates(ctx, minutes)],
       ["stale-games", () => abandonStaleGames(ctx)],
       ["pet-hungry", () => petHunger(ctx, pair)],

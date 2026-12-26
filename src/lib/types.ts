@@ -23,6 +23,7 @@ export const NOTIF_KEYS = [
   "snap",
   "note",
   "eventAdded",
+  "eventReminder",
 ] as const;
 
 export type NotifKey = (typeof NOTIF_KEYS)[number];
@@ -68,6 +69,7 @@ export const NOTIF_LABELS: Record<NotifKey, string> = {
   snap: "Snap time push (the app prompts you anyway)",
   note: "Friend posted a note",
   eventAdded: "Friend added an upcoming event",
+  eventReminder: "Reminders before events",
 };
 
 /* ── users/{uid} ───────────────────────────────────────────────────────── */
@@ -549,6 +551,8 @@ export interface SnapEntryDoc {
 /** `who`: one uid, or "both". */
 export const EVENT_BOTH = "both";
 
+export type EventReminder = "eve" | "day" | "hour";
+
 export interface EventDoc {
   /** ≤ 60 chars. */
   title: string;
@@ -564,6 +568,8 @@ export interface EventDoc {
   note: string;
   /** Counts down on Plan's hero and Home's countdown card. */
   countdown: boolean;
+  /** When the tick reminds whoever the event is for: 18:00 the day before, the morning of, or an hour before `time`. */
+  remind?: EventReminder | null;
   createdBy: string;
   createdAt: Timestamp | null;
 }

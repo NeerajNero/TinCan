@@ -252,6 +252,6 @@ export const HOWTO: Record<HowToKey, HowTo> = {
     title: "Upcoming",
     label: "What's coming, for both of you",
     steps: ["➕ Add an event: a title, a day (or a range), a time, who it's for", "🙋 Mark busy blocks days for you in one tap", "🎉 Milestones, festivals and trips appear by themselves", "⏳ Switch on Count down and it leads the hero and Home"],
-    tip: "Both of you can edit or delete any event.",
+    tip: "Both of you can edit or delete any event. Pick a reminder and whoever it's for gets told.",
   },
 };

@@ -91,4 +91,5 @@ export const INBOX_EMOJI: Record<PushType, string> = {
   snap: "📸",
   note: "📝",
   "event-added": "📅",
+  "event-reminder": "🔔",
 };

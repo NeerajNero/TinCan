@@ -1,10 +1,11 @@
 "use client";
 
 import { formatDistanceToNowStrict } from "date-fns";
-import { Palette } from "lucide-react";
+import { Palette, Search } from "lucide-react";
 import { useState } from "react";
 
 import { ChatBackgroundPicker } from "@/components/chat/ChatBackgroundPicker";
+import { ChatSearch } from "@/components/chat/ChatSearch";
 import { useFriendPresence } from "@/components/live/PresenceProvider";
 import { useHeader } from "@/components/shell/HeaderProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -16,14 +17,15 @@ import type { UserDoc } from "@/lib/types";
 /**
  * Chat's header, declared onto the persistent app header: the friend's avatar
  * with the online dot on the left, their name, presence / "typing…" in the
- * subtitle slot, and the background picker as the action. Presence and typing
- * live in their own subscriptions so the list never re-renders for them. The
- * picker sheet is the only thing this renders in place.
+ * subtitle slot, and search and the background picker as the actions. Presence and typing
+ * live in their own subscriptions so the list never re-renders for them. Their
+ * two sheets are the only things this renders in place.
  */
 export function ChatHeader({ friend, friendUid }: { friend: UserDoc; friendUid: string }) {
   const presence = useFriendPresence();
-  const { uid, pair } = usePair();
+  const { uid, me, pair } = usePair();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const typing = useFriendTyping(friendUid);
   const online = presence?.online === true;
 
@@ -49,11 +51,21 @@ export function ChatHeader({ friend, friendUid }: { friend: UserDoc; friendUid: 
       </span>
     ) : undefined,
     actions: (
-      <button type="button" onClick={() => setPickerOpen(true)} aria-label="Chat background" className="tap grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2">
-        <Palette size={20} />
-      </button>
+      <>
+        <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search in chat" className="tap grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2">
+          <Search size={20} />
+        </button>
+        <button type="button" onClick={() => setPickerOpen(true)} aria-label="Chat background" className="tap grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2">
+          <Palette size={20} />
+        </button>
+      </>
     ),
   });
 
-  return <ChatBackgroundPicker open={pickerOpen} uid={uid} friendName={friend.nickname} current={pair.chatBg} onClose={() => setPickerOpen(false)} />;
+  return (
+    <>
+      <ChatBackgroundPicker open={pickerOpen} uid={uid} friendName={friend.nickname} current={pair.chatBg} onClose={() => setPickerOpen(false)} />
+      <ChatSearch open={searchOpen} onClose={() => setSearchOpen(false)} uid={uid} tz={me.tz} friendName={friend.nickname} />
+    </>
+  );
 }

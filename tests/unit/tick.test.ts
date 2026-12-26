@@ -151,3 +151,32 @@ it("moves Home's countdown on when the event it showed is over", async () => {
   await tick();
   expect(db.docs.get("pair/main")!.nextCountdown).toMatchObject({ id: "next", date: "2026-11-14" });
 });
+
+describe("event reminders", () => {
+  const event = (id: string, over: object) => db.docs.set(`events/${id}`, { title: "Exam", emoji: "📚", date: "2026-11-11", who: "both", note: "", countdown: false, createdBy: "me", createdAt: Timestamp.fromDate(new Date("2026-11-01T00:00:00Z")), ...over });
+
+  it("goes out once, to whoever the event is for, at its own moment", async () => {
+    event("eve", { remind: "eve", who: "sam", time: "09:30" });
+    event("quiet", {});
+    at("2026-11-10T17:59:00Z");
+    await tick();
+    expect(pushes("event-reminder")).toEqual([]);
+    at("2026-11-10T18:10:00Z");
+    await tick();
+    await tick();
+    expect(pushes("event-reminder")).toEqual(["sam"]);
+    expect(h.push.mock.calls.find(([, t]) => t === "event-reminder")![2]).toMatchObject({ payload: { title: "📚 Exam", body: "Tomorrow at 09:30" } });
+  });
+
+  it("reminds again when the event moves, and never for one added after the moment", async () => {
+    event("hour", { date: "2026-11-10", time: "13:00", remind: "hour" });
+    event("late", { date: "2026-11-10", time: "13:00", remind: "hour", createdAt: Timestamp.fromDate(new Date("2026-11-10T12:05:00Z")) });
+    at("2026-11-10T12:10:00Z");
+    await tick();
+    expect(pushes("event-reminder")).toEqual(["me", "sam"]);
+    event("hour", { date: "2026-11-10", time: "15:00", remind: "hour" });
+    at("2026-11-10T14:00:00Z");
+    await tick();
+    expect(pushes("event-reminder")).toHaveLength(4);
+  });
+});

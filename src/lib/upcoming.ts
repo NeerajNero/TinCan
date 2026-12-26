@@ -13,7 +13,7 @@ import { addDays, dateKeyToLocalDate, daysBetween, isDateKey } from "@/lib/dates
 import { alreadyPresent, festivalMilestones, type ExistingMilestone } from "@/lib/festivals";
 import { resolveCountdown, type CountdownTarget } from "@/lib/meetup";
 import { friendsSinceMilestone } from "@/lib/milestones";
-import { EVENT_BOTH, type CountdownSummary, type DateKey, type EventDoc, type MilestoneSummary, type PairDoc, type TripSummary } from "@/lib/types";
+import { EVENT_BOTH, type CountdownSummary, type DateKey, type EventDoc, type EventReminder, type MilestoneSummary, type PairDoc, type TripSummary } from "@/lib/types";
 
 /** The inline agenda on Plan. */
 export const UPCOMING_INLINE_DAYS = 7;
@@ -242,6 +242,28 @@ export function eventLine(ev: Pick<EventDoc, "title" | "date" | "endDate">): str
   return `${ev.title} · ${start}${end}`;
 }
 
+const REMIND_EVE_AT = "18:00";
+const REMIND_DAY_AT = "09:00";
+const isReminder = (v: unknown): v is EventReminder => v === "eve" || v === "day" || v === "hour";
+
+const anHourBefore = (date: DateKey, time: string): { date: DateKey; time: string } => {
+  const [h, m] = time.split(":") as [string, string];
+  return h === "00" ? { date: addDays(date, -1), time: `23:${m}` } : { date, time: `${String(Number(h) - 1).padStart(2, "0")}:${m}` };
+};
+
+/** The room-time moment an event's reminder is due, or null. "On the day" is 09:00, or an hour ahead of an event that starts before ten. */
+export function reminderMoment(ev: Pick<EventDoc, "date" | "time" | "remind">): { date: DateKey; time: string } | null {
+  if (!isReminder(ev.remind) || !isDateKey(ev.date)) return null;
+  if (ev.remind === "eve") return { date: addDays(ev.date, -1), time: REMIND_EVE_AT };
+  if (ev.remind === "hour") return ev.time ? anHourBefore(ev.date, ev.time) : null;
+  return ev.time && ev.time < "10:00" ? anHourBefore(ev.date, ev.time) : { date: ev.date, time: REMIND_DAY_AT };
+}
+
+/** "Tomorrow at 09:30 · bring the pens": the reminder's body, for a reminder sent on `today`. */
+export function reminderLine(ev: Pick<EventDoc, "date" | "time" | "note">, today: DateKey): string {
+  return [`${dayHeading(ev.date, today)}${ev.time ? ` at ${ev.time}` : ""}`, ev.note].filter(Boolean).join(" · ");
+}
+
 /** The agenda's day heading: "Today", "Tomorrow", else "Fri 14 Nov". */
 export function dayHeading(date: DateKey, today: DateKey): string {
   const gap = daysBetween(today, date);
@@ -265,6 +287,7 @@ export function cleanEvent(input: EventFields): EventFields {
   const endDate = input.endDate && isDateKey(input.endDate) && input.endDate > input.date ? input.endDate : undefined;
   const time = input.time && /^\d{2}:\d{2}$/.test(input.time) ? input.time : undefined;
   const emoji = input.emoji?.trim().slice(0, 8) || undefined;
+  const remind = isReminder(input.remind) && (input.remind !== "hour" || time) ? input.remind : undefined;
   return {
     title,
     date: input.date,
@@ -274,5 +297,6 @@ export function cleanEvent(input: EventFields): EventFields {
     ...(emoji ? { emoji } : {}),
     ...(endDate ? { endDate } : {}),
     ...(time ? { time } : {}),
+    ...(remind ? { remind } : {}),
   };
 }

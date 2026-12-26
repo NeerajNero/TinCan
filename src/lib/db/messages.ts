@@ -1,6 +1,7 @@
 /**
  * Firestore access for the single chat thread. Queries are always bounded.
  */
+import { SEARCH_PAGE } from "@/lib/chat/search";
 import { systemLine } from "@/lib/chat/systemKinds";
 import { getDb } from "@/lib/firebase/client";
 import {
@@ -9,6 +10,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDocs,
   limit,
   orderBy,
   query,
@@ -41,6 +43,22 @@ export function latestQuery(): Query<MessageDoc> {
 
 export function olderQuery(before: Timestamp): Query<MessageDoc> {
   return query(messagesCol(), orderBy("createdAt", "desc"), startAfter(before), limit(PAGE_SIZE));
+}
+
+export interface SearchPage {
+  /** Newest first. */
+  messages: Message[];
+  /** Pass back to read the next, older page; null at the start of the thread. */
+  cursor: QueryDocumentSnapshot<MessageDoc> | null;
+  /** Answered from this phone's cache, so older messages may be missing. */
+  offline: boolean;
+}
+
+/** One page of the thread for chat search: a plain read, nothing stays attached. */
+export async function readSearchPage(after: SearchPage["cursor"]): Promise<SearchPage> {
+  const newest = query(messagesCol(), orderBy("createdAt", "desc"), limit(SEARCH_PAGE));
+  const snap = await getDocs(after ? query(messagesCol(), orderBy("createdAt", "desc"), startAfter(after), limit(SEARCH_PAGE)) : newest);
+  return { messages: snap.docs.map(toMessage), cursor: snap.size === SEARCH_PAGE ? (snap.docs[snap.size - 1] ?? null) : null, offline: snap.metadata.fromCache };
 }
 
 export function lastMessageQuery(): Query<MessageDoc> {

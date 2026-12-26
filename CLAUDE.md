@@ -162,7 +162,7 @@ Open-when envelopes, Mood history (calendar for both).
   highlighted; each row shows the person's avatar (or both), emoji, title, time, note, "Day n of N" on spans, ⏳ on
   countdown events. Tap an event to edit or delete it (either person may); milestone / festival / trip rows link to
   their screens. "Add" opens the editor (title ≤ 60, emoji chip, date, optional end date or time, Me / friend / Both,
-  note ≤ 200, "Count down to this"); "Mark busy" creates an all-day "Busy" event for me over a chosen range in one tap.
+  note ≤ 200, "Remind": no / evening before / that morning / an hour before, "Count down to this"); "Mark busy" creates an all-day "Busy" event for me over a chosen range in one tap.
 - Countdowns: any event with `countdown: true` counts down; the writer mirrors the nearest one onto
   `pair/main.nextCountdown`, so Home reads it with no extra listener. Adding an event sends the `event-added` push
   (toggle, default on) → inbox row "📅 added: Exam · 14 Nov".
@@ -283,7 +283,7 @@ Diagnostics (incl. "Last tab switch: 420 ms (cold: no)", tap → content paint, 
   note, url, order
 `trips/{id}`: title, startDate, endDate, place, days[{date, stops[{time,name,note}]}]
 `events/{id}` (phase 29): title ≤ 60, emoji?, date (yyyy-MM-dd), endDate?, time? ("HH:mm"), who (uid | "both"),
-  note ≤ 200, countdown (bool), createdBy, createdAt — either person adds, edits or deletes any event; the writer
+  note ≤ 200, countdown (bool), remind? ("eve" | "day" | "hour"), createdBy, createdAt — either person adds, edits or deletes any event; the writer
   mirrors `pair/main.nextCountdown { id, title, emoji?, date, endDate?, who }` (the nearest countdown event with a day
   left, or null)
 `gameResults/{id}`: game, players[], winnerId|null, score{}, startedAt, endedAt
@@ -385,6 +385,10 @@ Every trivia question also carries an `explanation`. Word definitions are static
   line deleted; both bubbles then read "👁️ Opened" (the sender with the time). The sender sees "👁️ View once ·
   not opened yet" and can't reopen. A failed delete is retried on the next app open from a localStorage list.
 - Delete for everyone on media also calls `DELETE /api/media` (server, Cloudinary destroy).
+- Search: 🔍 in the header opens a sheet. Firestore has no text search, so the phone reads the thread back in pages of 200,
+  at most 1,000 messages per go ("Search older messages" continues), only while the sheet is open, and matches words and
+  photo captions there, ignoring case and accents (`lib/chat/search.ts`). Never deleted, deleted-for-me, view-once or
+  system lines. A result opens the conversation around it inside the sheet.
 - Offline: Firestore persistence enabled; queued sends show a clock icon until sent.
 - Notifications: push on every new message unless the recipient is online with the chat
   visible. Body is the text or "📷 Photo" / "🎤 Voice note". Tapping opens /chat.
@@ -409,7 +413,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
   capsule unlocked ✓, scheduled message ✓, pet hungry ✓, streak at risk ✓, milestone ✓,
   meetup countdown (7/1 day) ✓, pictionary/trivia invite ✓, snap time (default **off**: the in-app takeover
   prompts anyway; `NOTIF_DEFAULT_OFF` / `notifOn()` in `lib/types.ts`) , friend posted a note ✓, friend added an
-  upcoming event ✓ (`event-added`, phase 29),
+  upcoming event ✓ (`event-added`, phase 29), a reminder before an event ✓ (`event-reminder`),
   morning digest (its own switch + hour picker,
   `notif.digest = { enabled, hour }`, default off / 08:00 in the user's tz) ✓.
 - De-duplicate with `push/{id}` keyed by event (e.g. `pet-hungry-2026-10-12`).
@@ -455,6 +459,10 @@ Every trivia question also carries an `explanation`. Word definitions are static
       nothing is left (≤ 20 days per run); each `inbox/{uid}/items` keeps its newest 200 rows; a finished
       `pair.nextCountdown` moves on to the next countdown event. The morning digest also
       mentions today's snap when its window has passed and the person hasn't posted.
+  14. Event reminders, every tick: an event with `remind` goes to whoever it is for (both, or that one person) at its
+      moment in ROOM_TZ: "eve" 18:00 the day before, "day" 09:00 (an hour ahead when it starts before 10:00), "hour" an hour
+      before `time`; up to 45 min late, once per moment (`tickLog/event-reminder-{id}-{date}-{HHmm}`, so a moved event
+      reminds again), never for an event added after the moment (`lib/upcoming.reminderMoment`).
 - Dry run: `pnpm tick:dry` prints what would be sent without sending.
 
 ## Media — Cloudinary
@@ -680,7 +688,7 @@ Every trivia question also carries an `explanation`. Word definitions are static
 - `tickLog`, `push`: admin-only (no client access).
 - `events/{id}` (phase 29): read by both; create only as `createdBy == uid` with server `createdAt`; update by either
   with `createdBy` / `createdAt` unchanged; delete by either; shape: keys title / emoji / date / endDate / time / who /
-  note / countdown / createdBy / createdAt only, title 1–60, emoji ≤ 8 (or null), `date` and `endDate` yyyy-MM-dd with
+  note / countdown / remind / createdBy / createdAt only, title 1–60, emoji ≤ 8 (or null), `date` and `endDate` yyyy-MM-dd with
   `endDate ≥ date`, `time` HH:mm, `who` 1–128, note ≤ 200, countdown bool. `pair/main.nextCountdown` (map with id /
   title ≤ 60 / emoji / date / endDate / who, or null) is shape-checked (`eventAddedOk` is gone with the digest card);
   `lists/{kind}` accepts only `bucket` and `wishlist`; `availability` has no rule any more.

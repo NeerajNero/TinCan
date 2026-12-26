@@ -212,6 +212,9 @@ describe("events (phase 29: Plan → Upcoming)", () => {
     await assertFails(setDoc(doc(a, "events/x"), { ...ev, note: "n".repeat(201) }));
     await assertFails(setDoc(doc(a, "events/x"), { ...ev, countdown: "yes" }));
     await assertFails(setDoc(doc(a, "events/x"), { ...ev, who: "" }));
+    await assertFails(setDoc(doc(a, "events/x"), { ...ev, remind: "week" }));
+    await assertSucceeds(setDoc(doc(a, "events/r"), { ...ev, remind: "eve" }));
+    await assertSucceeds(updateDoc(doc(a, "events/r"), { remind: null }));
     await assertFails(setDoc(doc(a, "events/x"), { ...ev, extra: 1 }));
     await assertSucceeds(setDoc(doc(a, "events/x"), { ...ev, endDate: "2026-11-14", time: "23:59", note: "n".repeat(200) }));
   });

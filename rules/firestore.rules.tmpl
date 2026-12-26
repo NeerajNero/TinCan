@@ -507,7 +507,7 @@ service cloud.firestore {
     match /events/{eventId} {
       function dateKey(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
       function eventShape() {
-        return incoming().keys().hasOnly(['title', 'emoji', 'date', 'endDate', 'time', 'who', 'note', 'countdown', 'createdBy', 'createdAt'])
+        return incoming().keys().hasOnly(['title', 'emoji', 'date', 'endDate', 'time', 'who', 'note', 'countdown', 'remind', 'createdBy', 'createdAt'])
           && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 60
           && (incoming().get('emoji', null) == null || (incoming().emoji is string && incoming().emoji.size() <= 8))
           && dateKey(incoming().date)
@@ -516,6 +516,7 @@ service cloud.firestore {
           && incoming().who is string && incoming().who.size() >= 1 && incoming().who.size() <= 128
           && incoming().note is string && incoming().note.size() <= 200
           && incoming().countdown is bool
+          && incoming().get('remind', null) in [null, 'eve', 'day', 'hour']
           && incoming().createdBy is string;
       }
       allow read: if allowed();

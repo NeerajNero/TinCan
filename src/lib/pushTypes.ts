@@ -27,6 +27,7 @@ export const PUSH_TYPES = [
   "snap",
   "note",
   "event-added",
+  "event-reminder",
 ] as const;
 export type PushType = (typeof PUSH_TYPES)[number];
 
@@ -55,6 +56,7 @@ export const TOGGLE_FOR: Record<PushType, NotifKey | null> = {
   snap: "snap",
   note: "note",
   "event-added": "eventAdded",
+  "event-reminder": "eventReminder",
 };
 
 export interface PushPayload {
@@ -125,5 +127,7 @@ export function composePush(type: PushType, senderName: string, payload: PushPay
       return { title: senderName, body: `📝 posted a note: ${body.slice(0, 120)}`.trim(), url: "/", tag: "note" };
     case "event-added":
       return { title: senderName, body: `📅 added: ${body.slice(0, 120)}`.trim(), url: "/plan", tag: "event" };
+    case "event-reminder":
+      return { title: payload.title ?? "Coming up", body: body.slice(0, 140), url: "/plan", tag: d.tag ?? "event-reminder" };
   }
 }

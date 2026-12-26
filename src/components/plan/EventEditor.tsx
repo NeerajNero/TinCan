@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { isDateKey } from "@/lib/dates";
 import { addEvent, deleteEvent, editEvent, type EventContext } from "@/lib/db/events";
 import { errorMessage } from "@/lib/swallow";
-import { EVENT_BOTH } from "@/lib/types";
+import { EVENT_BOTH, type EventReminder } from "@/lib/types";
 import { EVENT_EMOJI, EVENT_NOTE_MAX, EVENT_TITLE_MAX, type EventWithId } from "@/lib/upcoming";
 
 interface EventEditorProps {
@@ -45,6 +45,7 @@ function Form({ uid, friendUid, friendName, event, defaultDate, ctx, onClose }: 
   const [who, setWho] = useState(event?.who ?? EVENT_BOTH);
   const [note, setNote] = useState(event?.note ?? "");
   const [countdown, setCountdown] = useState(event?.countdown ?? false);
+  const [remind, setRemind] = useState<EventReminder | null>(event?.remind ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +55,7 @@ function Form({ uid, friendUid, friendName, event, defaultDate, ctx, onClose }: 
     if (!valid || busy) return;
     setBusy(true);
     setError(null);
-    const input = { title, emoji, date, endDate: multi && endDate ? endDate : undefined, time: time || undefined, who, note, countdown };
+    const input = { title, emoji, date, endDate: multi && endDate ? endDate : undefined, time: time || undefined, who, note, countdown, remind };
     try {
       if (event) await editEvent(event.id, input, ctx);
       else await addEvent(uid, input, ctx);
@@ -79,6 +80,14 @@ function Form({ uid, friendUid, friendName, event, defaultDate, ctx, onClose }: 
 
   const whoChip = (value: string, label: string) => (
     <button type="button" key={value} onClick={() => setWho(value)} aria-pressed={who === value} className={cn("tap rounded-full border px-3 py-1.5 text-sm font-semibold", who === value ? "border-[var(--accent)] bg-accent-soft" : "border-border text-muted")}>
+      {label}
+    </button>
+  );
+
+  // "An hour before" needs a time to count from.
+  const reminder = remind === "hour" && !time ? null : remind;
+  const remindChip = (value: EventReminder | null, label: string) => (
+    <button type="button" key={label} onClick={() => setRemind(value)} aria-pressed={reminder === value} className={cn("tap rounded-full border px-3 py-1.5 text-sm font-semibold", reminder === value ? "border-[var(--accent)] bg-accent-soft" : "border-border text-muted")}>
       {label}
     </button>
   );
@@ -132,6 +141,15 @@ function Form({ uid, friendUid, friendName, event, defaultDate, ctx, onClose }: 
           {whoChip(uid, "Me")}
           {friendUid && whoChip(friendUid, friendName)}
           {whoChip(EVENT_BOTH, "Both of us")}
+        </div>
+      </div>
+      <div className="flex flex-col gap-1" role="group" aria-label="Remind">
+        <span className="text-xs font-bold text-muted uppercase">Remind {who === uid ? "me" : who === EVENT_BOTH ? "both of us" : friendName} 🔔</span>
+        <div className="flex flex-wrap gap-1.5">
+          {remindChip(null, "No")}
+          {remindChip("eve", "Evening before")}
+          {remindChip("day", "That morning")}
+          {time && remindChip("hour", "An hour before")}
         </div>
       </div>
       <div className="flex flex-col gap-1">

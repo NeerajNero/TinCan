@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { daysBetween, roomDateKey } from "@/lib/dates";
 import { festivalMilestones } from "@/lib/festivals";
 import type { MilestoneSummary, PairDoc, TripSummary } from "@/lib/types";
-import { buildAgenda, busyEvent, cleanEvent, countdownSummaryFrom, dayHeading, eventLine, nearestCountdown, summaryChanged, UPCOMING_MAX_DAYS, type EventWithId } from "@/lib/upcoming";
+import { buildAgenda, busyEvent, cleanEvent, countdownSummaryFrom, dayHeading, eventLine, nearestCountdown, summaryChanged, UPCOMING_MAX_DAYS, type EventWithId, reminderLine, reminderMoment } from "@/lib/upcoming";
 
 const PRESET = { anniversaryLabel: "Friendiversary", emoji: "🫶" };
 const ME = "uid-me";
@@ -153,5 +153,25 @@ describe("wording and forms", () => {
     expect(out.who).toBe("both");
     expect(out.note.length).toBeLessThanOrEqual(200);
     expect(cleanEvent({ title: "a", date: "2026-11-14", endDate: "2026-11-15", time: "09:30", who: FRIEND, note: "", countdown: false })).toMatchObject({ endDate: "2026-11-15", time: "09:30", who: FRIEND });
+  });
+});
+
+describe("reminders", () => {
+  it.each([
+    [{ remind: "eve" }, { date: "2026-11-09", time: "18:00" }],
+    [{ remind: "day" }, { date: "2026-11-10", time: "09:00" }],
+    [{ remind: "day", time: "07:30" }, { date: "2026-11-10", time: "06:30" }],
+    [{ remind: "hour", time: "13:15" }, { date: "2026-11-10", time: "12:15" }],
+    [{ remind: "hour", time: "00:20" }, { date: "2026-11-09", time: "23:20" }],
+    [{ remind: "hour" }, null],
+    [{}, null],
+  ] as Array<[Partial<EventWithId>, object | null]>)("%j is due at %j", (over, due) => expect(reminderMoment(ev("a", over))).toEqual(due));
+  it("says when, with the note", () => {
+    expect(reminderLine(ev("a", { time: "09:30", note: "pens" }), "2026-11-09")).toBe("Tomorrow at 09:30 · pens");
+    expect(reminderLine(ev("a"), TODAY)).toBe("Today");
+  });
+  it("drops an hour-before reminder once the time is gone", () => {
+    expect(cleanEvent(ev("a", { remind: "hour" }))).not.toHaveProperty("remind");
+    expect(cleanEvent(ev("a", { remind: "hour", time: "09:30" }))).toMatchObject({ remind: "hour" });
   });
 });

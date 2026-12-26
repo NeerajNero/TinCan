@@ -53,8 +53,9 @@ export async function editEvent(id: string, input: EventFields, ctx: EventContex
     ...(fields.emoji ? {} : { emoji: null }),
     ...(fields.endDate ? {} : { endDate: null }),
     ...(fields.time ? {} : { time: null }),
+    ...(!fields.remind && prev?.remind ? { remind: null } : {}),
   });
-  const edited: EventWithId = { ...(prev ?? { createdAt: null, createdBy: "" }), ...fields, id, createdBy: prev?.createdBy ?? "", createdAt: prev?.createdAt ?? null };
+  const edited: EventWithId = { ...(prev ?? { createdAt: null, createdBy: "" }), ...fields, remind: fields.remind ?? null, id, createdBy: prev?.createdBy ?? "", createdAt: prev?.createdAt ?? null };
   await mirror(ctx.current.map((e) => (e.id === id ? edited : e)), ctx.today, ctx.prevSummary);
 }
 
