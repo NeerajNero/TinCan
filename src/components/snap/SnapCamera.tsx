@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { LookOverlay, LookStrip, useLookSwipe } from "@/components/snap/SnapLooks";
 import { Portal, Z } from "@/components/ui/Portal";
 import { Pressable } from "@/components/ui/Pressable";
+import { useCloseRequest } from "@/hooks/useCloseRequest";
 import { useNow } from "@/hooks/useNow";
 import { useVisible } from "@/hooks/useVisible";
 import { cn } from "@/lib/cn";
@@ -35,8 +36,9 @@ interface SnapCameraProps {
   /** Shown on the white selfie screen, which covers the page's own countdown. */
   deadline: number | null;
   mode: SnapMode;
-  /** Null hides the mode switch. */
-  onMode: ((mode: SnapMode) => void) | null;
+  onMode: (mode: SnapMode) => void;
+  /** Both sides: the back photo is in, so there is something to lose; when the shutter was pressed. */
+  onFirst: (pressedAt: number) => void;
   /** The unfiltered frames (booth: four; both sides: back, selfie; else one) and when the shutter was pressed (the press, not a capture). */
   onShot: (frames: HTMLCanvasElement[], pressedAt: number) => void;
   /** Why a set came to less than it should have; null when a new one starts. */
@@ -51,7 +53,7 @@ interface SnapCameraProps {
  * it on hide, on switching sides and on unmount (a photo taken, the screen left).
  * One press runs a whole set (`lib/media/snapSet`); "both" switches sides itself.
  */
-export function SnapCamera({ looks, look, onLook, facing, onFacing, timer, onTimer, deadline, mode, onMode, onShot, onNote, onFail, onGallery }: SnapCameraProps) {
+export function SnapCamera({ looks, look, onLook, facing, onFacing, timer, onTimer, deadline, mode, onMode, onFirst, onShot, onNote, onFail, onGallery }: SnapCameraProps) {
   const [camera] = useState(() => createCamera());
   const video = useRef<HTMLVideoElement>(null);
   const visible = useVisible();
@@ -147,6 +149,7 @@ export function SnapCamera({ looks, look, onLook, facing, onFacing, timer, onTim
         capture: () => {
           const frame = video.current && captureFrame(video.current, mirroredNow.current);
           if (frame && mode !== "photo") haptic("tap");
+          if (frame && mode === "both") onFirst(pressedAt);
           return frame;
         },
       },
@@ -178,12 +181,14 @@ export function SnapCamera({ looks, look, onLook, facing, onFacing, timer, onTim
   }
 
   const busy = step !== null;
+  // Back stops the set, like its button, instead of leaving the page.
+  useCloseRequest(busy, () => running.current?.stop("cancelled"));
   const set = mode !== "photo";
   const count = step?.count ?? null;
   const progress = !step || !set ? null : mode === "booth" ? `Photo ${step.shot + 1} of ${step.of}` : step.shot === 0 ? "Back photo" : "Now your selfie";
   const cancelName = !set ? "Cancel the photo" : mode === "both" && step?.shot === 1 ? "Skip the selfie" : "Cancel";
   return (
-    <div className={cn("flex w-full flex-col items-center gap-3", onMode && "[--snap-extra:3.5rem]")}>
+    <div className="flex w-full flex-col items-center gap-3 [--snap-extra:3.5rem]">
       <div className="snap-picture relative touch-pan-y overflow-hidden rounded-[20px] bg-surface-2 select-none" data-snap-live={ready} {...swipe}>
         <video
           ref={video}
@@ -231,15 +236,13 @@ export function SnapCamera({ looks, look, onLook, facing, onFacing, timer, onTim
         </div>
       </div>
 
-      {onMode && (
-        <div role="group" aria-label="Camera mode" className="flex w-full max-w-xs gap-1 rounded-full bg-surface-2 p-1">
-          {SNAP_MODES.map(({ id, name }) => (
-            <Pressable key={id} aria-pressed={id === mode} disabled={busy} onClick={() => onMode(id)} className={cn("tap flex-1 rounded-full text-sm font-bold whitespace-nowrap disabled:opacity-50", id === mode ? "bg-accent text-accent-ink" : "text-muted")}>
-              {name}
-            </Pressable>
-          ))}
-        </div>
-      )}
+      <div role="group" aria-label="Camera mode" className="flex w-full max-w-xs gap-1 rounded-full bg-surface-2 p-1">
+        {SNAP_MODES.map(({ id, name }) => (
+          <Pressable key={id} aria-pressed={id === mode} disabled={busy} onClick={() => onMode(id)} className={cn("tap flex-1 rounded-full text-sm font-bold whitespace-nowrap disabled:opacity-50", id === mode ? "bg-accent text-accent-ink" : "text-muted")}>
+            {name}
+          </Pressable>
+        ))}
+      </div>
       <LookStrip looks={looks} value={look} onChange={onLook} />
 
       <div className="grid w-full max-w-xs grid-cols-3 items-center justify-items-center">

@@ -4,7 +4,6 @@ import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { BoothTryCard } from "@/components/more/BoothTryCard";
 import { ChatBackgroundCard } from "@/components/more/ChatBackgroundCard";
 import { DiagnosticsCard } from "@/components/more/DiagnosticsCard";
 import { HomeLayoutCard } from "@/components/more/HomeLayoutCard";
@@ -53,7 +52,6 @@ export function MoreScreen() {
       <NotificationsCard />
       <SoundsCard />
       <TipsCard />
-      <BoothTryCard />
       <UsageCard />
       <UpdateCard />
       <DiagnosticsCard />

@@ -17,8 +17,6 @@ interface SnapTakeoverProps {
   friendPosted: boolean;
   onPosted: (entry: SnapEntryDoc) => void;
   onDismiss: () => void;
-  /** The Booth and Both sides switch; not in the daily snap yet (tests only). */
-  modes?: boolean;
   /** Tests only: replaces the upload. */
   send?: SendSnap;
 }
@@ -30,7 +28,7 @@ interface SnapTakeoverProps {
  * UI, and "Not now", which leaves the Home card's button for the rest of the
  * day (asking first while a photo waits to be posted). The header stays put; only what is under it scrolls.
  */
-export function SnapTakeover({ today, uid, friendName, friendPosted, onPosted, onDismiss, modes, send }: SnapTakeoverProps) {
+export function SnapTakeover({ today, uid, friendName, friendPosted, onPosted, onDismiss, send }: SnapTakeoverProps) {
   const [deadline] = useState(() => Date.now() + SNAP_WINDOW_MS);
   const now = useNow(1000).getTime();
   const [takenAt, setTakenAt] = useState<number | null>(null);
@@ -79,7 +77,6 @@ export function SnapTakeover({ today, uid, friendName, friendPosted, onPosted, o
               setTakenAt(at);
               setLeaving(false);
             }}
-            modes={modes}
             send={send}
           />
         </div>
