@@ -22,7 +22,7 @@ import { onSnapshot } from "@/lib/firebase/fs";
 import { haptic } from "@/lib/haptics";
 import { notify } from "@/lib/notify";
 import { errorMessage } from "@/lib/swallow";
-import { pointsFor, QUESTION_MS, REVEAL_MS, ROUND_SIZE, shuffledOptions, totalScore, TRIVIA_BANK, type TriviaAnswer } from "@/lib/trivia";
+import { completeAnswers, pointsFor, QUESTION_MS, REVEAL_MS, ROUND_SIZE, shuffledOptions, totalScore, TRIVIA_BANK, type TriviaAnswer } from "@/lib/trivia";
 
 const route = (id: string) => `/play/trivia/${id}`;
 /** Live mode that hasn't produced a question by then offers async instead. */
@@ -134,8 +134,8 @@ export function TriviaRound({ id }: { id: string }) {
           <p className="text-sm text-muted">Waiting for {friendUid ? nameOf(friendUid) : "them"} to play. You&apos;ll get a push when the scores are in.</p>
         </Card>
       )}
-      {!mineDone && round.mode === "async" && <AsyncPlay round={round} uid={uid} friendUid={friendUid} theirsDone={theirsDone} />}
-      {!mineDone && round.mode === "live" && <LivePlay round={round} uid={uid} friendUid={friendUid} theirsDone={theirsDone} />}
+      {!mineDone && round.mode === "async" && <AsyncPlay round={round} uid={uid} friendUid={friendUid} nameOf={nameOf} />}
+      {!mineDone && round.mode === "live" && <LivePlay round={round} uid={uid} friendUid={friendUid} nameOf={nameOf} />}
     </GameScreen>
   );
 }
@@ -206,32 +206,59 @@ function Question({ round, index, onAnswer, deadline }: { round: TriviaRoundDoc;
   );
 }
 
-function useFinisher(round: TriviaRoundDoc & { id: string }, uid: string, friendUid: string | null, theirsDone: boolean) {
-  return useCallback(
+type SaveState = "idle" | "saving" | "failed";
+
+/**
+ * Saves my answers and, when that completes the round, records the result once.
+ * A failed save keeps the answers for `retry`. After a success the state stays
+ * "saving" until the round listener swaps this screen for the scores.
+ */
+function useFinisher(round: TriviaRoundDoc & { id: string }, uid: string, friendUid: string | null, nameOf: (who: string) => string) {
+  const [state, setState] = useState<SaveState>("idle");
+  const kept = useRef<TriviaAnswer[]>([]);
+  const finish = useCallback(
     async (answers: TriviaAnswer[]) => {
-      await submitAnswers(round.id, uid, answers, theirsDone);
-      const myScore = totalScore(answers);
-      if (friendUid) {
-        if (theirsDone) {
-          const theirScore = round.scores[friendUid] ?? 0;
-          const winnerId = myScore === theirScore ? null : myScore > theirScore ? uid : friendUid;
-          await recordGenericResult("trivia", [uid, friendUid], winnerId, round.startedAt?.toMillis() ?? Date.now(), ROUND_SIZE, (w) => (w === uid ? "You" : "Friend"));
-          void notify("yourTurn", { toUid: friendUid, body: `Trivia scores are in: ${myScore} – ${theirScore} 🧠`, data: { url: route(round.id) } });
-        } else {
+      kept.current = answers;
+      setState("saving");
+      try {
+        const { theirScore, startedAtMs } = await submitAnswers(round.id, uid, answers);
+        if (!friendUid) return;
+        const myScore = totalScore(answers);
+        if (theirScore === null) {
           void notify("yourTurn", { toUid: friendUid, body: `finished the trivia round with ${myScore} pts — your go 🧠`, data: { url: route(round.id) } });
+          return;
         }
+        const winnerId = myScore === theirScore ? null : myScore > theirScore ? uid : friendUid;
+        void notify("yourTurn", { toUid: friendUid, body: `Trivia scores are in: ${myScore} – ${theirScore} 🧠`, data: { url: route(round.id) } });
+        await recordGenericResult("trivia", [uid, friendUid], winnerId, startedAtMs, ROUND_SIZE, nameOf);
+      } catch {
+        setState("failed");
       }
     },
-    [round, uid, friendUid, theirsDone],
+    [round.id, uid, friendUid, nameOf],
+  );
+  const retry = useCallback(() => void finish(kept.current), [finish]);
+  return { state, finish, retry };
+}
+
+function SaveCard({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  if (state !== "failed") return <Card className="py-8 text-center text-muted">Saving your score…</Card>;
+  return (
+    <Card className="flex flex-col items-center gap-3 py-8 text-center">
+      <p className="font-semibold">Couldn&apos;t save your score</p>
+      <p className="text-sm text-muted">Your answers are still here. Check your connection and try again.</p>
+      <Button onClick={onRetry} className="px-6">
+        Try again
+      </Button>
+    </Card>
   );
 }
 
-function AsyncPlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDoc & { id: string }; uid: string; friendUid: string | null; theirsDone: boolean }) {
+function AsyncPlay({ round, uid, friendUid, nameOf }: { round: TriviaRoundDoc & { id: string }; uid: string; friendUid: string | null; nameOf: (who: string) => string }) {
   const [index, setIndex] = useState<number | null>(null);
   const [deadline, setDeadline] = useState(0);
   const answers = useRef<TriviaAnswer[]>([]);
-  const finish = useFinisher(round, uid, friendUid, theirsDone);
-  const [saving, setSaving] = useState(false);
+  const { state: saveState, finish, retry } = useFinisher(round, uid, friendUid, nameOf);
 
   const onAnswer = useCallback(
     (choice: number, ms: number) => {
@@ -242,8 +269,7 @@ function AsyncPlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDo
       // The answer and its explanation stay up for REVEAL_MS before the next question.
       setTimeout(() => {
         if (index + 1 >= ROUND_SIZE) {
-          setSaving(true);
-          void finish(answers.current).finally(() => setSaving(false));
+          void finish(completeAnswers(answers.current));
           setIndex(null);
         } else {
           setIndex(index + 1);
@@ -254,7 +280,7 @@ function AsyncPlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDo
     [index, round, finish],
   );
 
-  if (saving) return <Card className="py-8 text-center text-muted">Saving your score…</Card>;
+  if (saveState !== "idle") return <SaveCard state={saveState} onRetry={retry} />;
   if (index === null) {
     return (
       <Card className="flex flex-col items-center gap-3 py-8 text-center">
@@ -278,14 +304,14 @@ function AsyncPlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDo
   return <Question key={index} round={round} index={index} deadline={deadline} onAnswer={onAnswer} />;
 }
 
-function LivePlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDoc & { id: string }; uid: string; friendUid: string | null; theirsDone: boolean }) {
+function LivePlay({ round, uid, friendUid, nameOf }: { round: TriviaRoundDoc & { id: string }; uid: string; friendUid: string | null; nameOf: (who: string) => string }) {
   const { friend } = usePair();
   const [status, setStatus] = useState<LiveStatus>({ phase: "connecting" });
   const [openedAt] = useState(() => Date.now());
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const answers = useRef<TriviaAnswer[]>([]);
-  const finish = useFinisher(round, uid, friendUid, theirsDone);
+  const { state: saveState, finish, retry } = useFinisher(round, uid, friendUid, nameOf);
   const now = useNow(250);
   const submitted = useRef(false);
   const friendName = friend?.nickname ?? "them";
@@ -314,8 +340,7 @@ function LivePlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDoc
   useEffect(() => {
     if (qIndex >= ROUND_SIZE && !submitted.current) {
       submitted.current = true;
-      while (answers.current.length < ROUND_SIZE) answers.current.push({ choice: -1, ms: QUESTION_MS, correct: false });
-      void finish(answers.current.slice(0, ROUND_SIZE));
+      void finish(completeAnswers(answers.current));
     }
   }, [qIndex, finish]);
 
@@ -373,7 +398,7 @@ function LivePlay({ round, uid, friendUid, theirsDone }: { round: TriviaRoundDoc
       </Card>
     );
   }
-  if (qIndex >= ROUND_SIZE) return <Card className="py-8 text-center text-muted">Tallying…</Card>;
+  if (qIndex >= ROUND_SIZE) return <SaveCard state={saveState} onRetry={retry} />;
   if (countdownLeft > 0) {
     return (
       <Card className="flex flex-col items-center gap-2 py-10 text-center">

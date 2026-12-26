@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { dateKeyToLocalDate, daysBetween, isDateKey, roomDateKey } from "@/lib/dates";
 import { addTrip, cleanStop, deleteTrip, editTrip, newStopId, saveDays, tripsQuery, type TripInput } from "@/lib/db/trips";
 import { onSnapshot, type QueryDocumentSnapshot } from "@/lib/firebase/fs";
+import { revealRef } from "@/lib/focus";
 import { recordTogetherEvent } from "@/lib/garden";
 import type { TripDay, TripDoc, TripStop } from "@/lib/types";
 
@@ -121,13 +122,18 @@ function TripCard({ trip, today, open, onToggle, onEdit, past }: { trip: Trip; t
 function DaySection({ trip, index, day }: { trip: Trip; index: number; day: TripDay }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<TripStop | null>(null);
-
-  function write(stops: TripStop[]) {
-    const days = trip.days.map((d, i) => (i === index ? { ...d, stops } : d));
-    void saveDays(trip.id, days);
+  // The order while a stop is dragged; saved once on drop, and dropped again when the saved days arrive.
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [savedStops, setSavedStops] = useState(day.stops);
+  if (savedStops !== day.stops) {
+    setSavedStops(day.stops);
+    setOrder(null);
   }
-  function reorder(ids: string[]) {
-    write(ids.map((id) => day.stops.find((s) => s.id === id)).filter((s): s is TripStop => Boolean(s)));
+  const stops = order ? order.map((id) => day.stops.find((s) => s.id === id)).filter((s): s is TripStop => Boolean(s)) : day.stops;
+
+  function write(next: TripStop[]) {
+    const days = trip.days.map((d, i) => (i === index ? { ...d, stops: next } : d));
+    void saveDays(trip.id, days);
   }
 
   return (
@@ -141,12 +147,12 @@ function DaySection({ trip, index, day }: { trip: Trip; index: number; day: Trip
         </button>
       </div>
       {day.stops.length === 0 && !adding && <p className="text-xs text-muted">Nothing planned yet.</p>}
-      <Reorder.Group axis="y" values={day.stops.map((s) => s.id)} onReorder={reorder} className="flex flex-col gap-1.5">
-        {day.stops.map((s) =>
+      <Reorder.Group axis="y" values={stops.map((s) => s.id)} onReorder={setOrder} className="flex flex-col gap-1.5">
+        {stops.map((s) =>
           editing?.id === s.id ? (
             <StopForm key={s.id} initial={s} onCancel={() => setEditing(null)} onSave={(stop) => { write(day.stops.map((x) => (x.id === s.id ? stop : x))); setEditing(null); }} />
           ) : (
-            <Reorder.Item key={s.id} value={s.id} className="flex items-center gap-2 rounded-xl bg-surface px-2 py-1.5">
+            <Reorder.Item key={s.id} value={s.id} onDragEnd={() => order && write(stops)} className="flex items-center gap-2 rounded-xl bg-surface px-2 py-1.5">
               <span className="w-12 shrink-0 text-xs font-bold tabular-nums text-muted">{s.time || "—"}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm">{s.name}</span>
@@ -222,7 +228,7 @@ function TripForm({ trip, uid, onDone }: { trip: Trip | null; uid: string; onDon
   }
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card ref={revealRef} className="flex flex-col gap-3">
       <Input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 80))} placeholder="Trip name" aria-label="Title" autoFocus />
       <Input value={place} onChange={(e) => setPlace(e.target.value.slice(0, 80))} placeholder="Where (optional)" aria-label="Place" />
       <div className="grid grid-cols-2 gap-2">

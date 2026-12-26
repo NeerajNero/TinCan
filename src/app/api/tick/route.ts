@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { fromZonedTime } from "date-fns-tz";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { Timestamp } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 
@@ -11,7 +11,7 @@ import { addDays, dateKeyIn, dateKeyToLocalDate, daysBetween, minutesIntoDayIn, 
 import { digestPush, type DigestInput } from "@/lib/digest";
 import { adminDb, adminRtdb } from "@/lib/firebase/admin";
 import { INBOX_KEEP } from "@/lib/inbox";
-import { resolveCountdown } from "@/lib/meetup";
+import { reminderTarget } from "@/lib/meetup";
 import { todaysMilestones, verifyDueIn, yearsLine } from "@/lib/milestones";
 import { noteExpired } from "@/lib/notes";
 import { statFrom } from "@/lib/pet";
@@ -21,6 +21,7 @@ import { destroyAsset } from "@/lib/server/cloudinary";
 import { secretMatches } from "@/lib/server/guard";
 import { loadUser, pairUids, postSystemMessageAdmin, sendPushTo, type SendResult, type UserDocLite } from "@/lib/server/push";
 import { liveRulesStatus } from "@/lib/server/rulesDrift";
+import { claimRun, deliverOne, releaseRun } from "@/lib/server/tickJobs";
 import { pickSnapMinute, SNAP_RETENTION_DAYS, SNAP_WINDOW_MS } from "@/lib/snap";
 import { swallow } from "@/lib/swallow";
 import { DEFAULT_DIGEST_HOUR, type MilestoneDoc, type PairDoc } from "@/lib/types";
@@ -55,6 +56,8 @@ interface Ctx {
   names: Record<string, string>;
   users: Record<string, UserDocLite>;
   actions: Action[];
+  /** Pushes and chat lines attempted so far, so `once` knows whether a failed job already reached anyone. */
+  sends: number;
 }
 
 /** Midnight at the start of `dateKey` in `tz`, as a Firestore timestamp. */
@@ -64,29 +67,45 @@ function inWindow(minutes: number, target: number) {
   return minutes >= target && minutes < target + WINDOW_MIN;
 }
 
-async function alreadyRan(key: string): Promise<boolean> {
-  return (await adminDb().doc(`tickLog/${key}`).get()).exists;
-}
-
-async function markRan(ctx: Ctx, key: string) {
-  if (ctx.dry) return;
-  await adminDb().doc(`tickLog/${key}`).set({ ranAt: FieldValue.serverTimestamp() });
-}
-
-/** Run a job once per key; the body only executes when the key is fresh. */
+/**
+ * Run a job once per key. `tickLog/{key}` is claimed before the body, so two
+ * overlapping ticks can't both send. A body that fails before sending anything
+ * gives the claim back for the next tick; after a send the claim stays, since
+ * a repeat would reach people twice. A dry run only looks.
+ */
 async function once(ctx: Ctx, job: string, key: string, body: () => Promise<string>) {
-  if (await alreadyRan(key)) return;
-  const detail = await body();
-  ctx.actions.push({ job, key, detail });
-  await markRan(ctx, key);
+  const db = adminDb();
+  if (ctx.dry) {
+    if (!(await db.doc(`tickLog/${key}`).get()).exists) ctx.actions.push({ job, key, detail: await body() });
+    return;
+  }
+  if (!(await claimRun(db, key))) return;
+  const before = ctx.sends;
+  try {
+    ctx.actions.push({ job, key, detail: await body() });
+  } catch (err) {
+    if (ctx.sends === before) await releaseRun(db, key).catch(swallow);
+    throw err;
+  }
 }
 
 const friendOf = (ctx: Ctx, uid: string) => ctx.uids.find((u) => u !== uid) ?? uid;
 
 async function push(ctx: Ctx, toUid: string, type: Parameters<typeof sendPushTo>[1], payload?: { title?: string; body?: string; data?: Record<string, string> }) {
   const from = friendOf(ctx, toUid);
-  const result = await sendPushTo(toUid, type, { senderName: ctx.names[from] ?? "Your friend", payload, dryRun: ctx.dry });
+  if (!ctx.dry) ctx.sends += 1;
+  // One person's failed push must not cost the other theirs, nor the rest of the job.
+  const result = await sendPushTo(toUid, type, { senderName: ctx.names[from] ?? "Your friend", payload, dryRun: ctx.dry }).catch((err: unknown) => {
+    console.error(`[api/tick] push ${type}`, err);
+    return { note: "push failed" };
+  });
   ctx.actions.push({ job: type, key: `${type}:${toUid}`, detail: `push → ${ctx.names[toUid] ?? toUid}`, result });
+}
+
+/** A system line in the chat from inside a job (live runs only). */
+async function chatLine(ctx: Ctx, ...args: Parameters<typeof postSystemMessageAdmin>) {
+  ctx.sends += 1;
+  await postSystemMessageAdmin(...args);
 }
 
 /* ── jobs ──────────────────────────────────────────────────────────────── */
@@ -96,31 +115,17 @@ async function deliverScheduled(ctx: Ctx) {
   const snap = await db.collection("scheduled").where("sentAt", "==", null).limit(100).get();
   const due = snap.docs.filter((d) => (d.data().sendAt as Timestamp).toMillis() <= ctx.now.getTime());
   for (const d of due) {
-    const { senderId, text } = d.data() as { senderId: string; text: string };
-    const toUid = friendOf(ctx, senderId);
     if (ctx.dry) {
+      const { senderId, text } = d.data() as { senderId: string; text: string };
       ctx.actions.push({ job: "scheduled", key: d.id, detail: `deliver "${text.slice(0, 40)}" from ${ctx.names[senderId] ?? senderId}` });
-      await sendPushTo(toUid, "scheduled", { senderName: ctx.names[senderId] ?? "Your friend", payload: { body: text }, dryRun: true }).then((r) =>
-        ctx.actions.push({ job: "scheduled", key: `push:${d.id}`, detail: `push → ${ctx.names[toUid] ?? toUid}`, result: r }),
-      );
+      await push(ctx, friendOf(ctx, senderId), "scheduled", { body: text });
       continue;
     }
-    const msg = await db.collection("messages").add({
-      senderId,
-      type: "text",
-      text,
-      replyTo: null,
-      reactions: {},
-      status: "sent",
-      deliveredAt: null,
-      readAt: null,
-      deletedFor: [],
-      deletedForEveryone: false,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-    const result = await sendPushTo(toUid, "scheduled", { senderName: ctx.names[senderId] ?? "Your friend", payload: { body: text, data: { messageId: msg.id } } });
-    await d.ref.update({ sentAt: FieldValue.serverTimestamp(), messageId: msg.id });
-    ctx.actions.push({ job: "scheduled", key: d.id, detail: `delivered as message ${msg.id}`, result });
+    // Message and stamp commit together, so neither a failed push nor an overlapping tick can deliver it again.
+    const sent = await deliverOne(db, d.ref, ctx.now.getTime());
+    if (!sent) continue;
+    ctx.actions.push({ job: "scheduled", key: d.id, detail: `delivered as message ${sent.messageId}` });
+    await push(ctx, friendOf(ctx, sent.senderId), "scheduled", { body: sent.text, data: { messageId: sent.messageId } });
   }
 }
 
@@ -158,7 +163,7 @@ async function capsulesUnlocked(ctx: Ctx) {
     if (ctx.now.getTime() - data.unlockAt.toMillis() > CAPSULE_LOOKBACK_MS) continue;
     await once(ctx, "capsule-unlocked", `capsule-${d.id}`, async () => {
       for (const uid of ctx.uids) await push(ctx, uid, "capsule-unlocked", { body: `“${data.title ?? "A capsule"}” is ready to open` });
-      if (!ctx.dry) await postSystemMessageAdmin(data.authorId, "capsule-unlock", `⏳ A time capsule unlocked: “${data.title ?? "untitled"}”`);
+      if (!ctx.dry) await chatLine(ctx, data.authorId, "capsule-unlock", `⏳ A time capsule unlocked: “${data.title ?? "untitled"}”`);
       return `unlocked “${data.title ?? d.id}”`;
     });
   }
@@ -178,8 +183,8 @@ async function reminders(ctx: Ctx, minutes: number, pair: PairDoc) {
       for (const uid of ctx.uids) await push(ctx, uid, "milestone", { title: `${m.emoji ?? "🎉"} ${m.title ?? "Milestone"}`, body: "It's today!" });
       notes.push(`milestone “${m.title}”`);
     }
-    // Same resolution as the app: nextMeetup, else the nearest upcoming trip.
-    const target = resolveCountdown(pair, ctx.today);
+    // The next meetup while it is ahead, else the nearest upcoming trip.
+    const target = reminderTarget(pair, ctx.today);
     if (target) {
       const days = daysBetween(ctx.today, target.date);
       if (days === 7 || days === 1) {
@@ -266,7 +271,7 @@ async function petHunger(ctx: Ctx, pair: PairDoc) {
   await once(ctx, "pet-hungry", `pet-hungry-${ctx.today}`, async () => {
     for (const uid of ctx.uids) await push(ctx, uid, "petHungry", { title: `${pet.name} is hungry 🍽️`, body: emptyAt <= ctx.now.getTime() ? `${pet.name}'s bowl has been empty for a while` : `${pet.name} runs out of food in under 2 hours` });
     const [first] = ctx.uids;
-    if (!ctx.dry && first !== undefined) await postSystemMessageAdmin(first, "pet-hungry", `🍽️ ${pet.name} is getting hungry — someone feed them?`, { pet: pet.name });
+    if (!ctx.dry && first !== undefined) await chatLine(ctx, first, "pet-hungry", `🍽️ ${pet.name} is getting hungry — someone feed them?`, { pet: pet.name });
     return `warned about ${pet.name}`;
   });
 }
@@ -391,6 +396,8 @@ async function snapTime(ctx: Ctx, pair: PairDoc) {
 }
 
 const SWEEP_DAYS_PER_RUN = 20;
+/** Where the last sweep stopped. Days with a saved snap stay, so always starting from the oldest would one day find only those. */
+const SWEEP_CURSOR = "tickLog/snap-sweep";
 
 /**
  * 03:00 ROOM_TZ housekeeping, once a day: notes past their expiry are
@@ -412,7 +419,9 @@ async function housekeeping(ctx: Ctx, minutes: number) {
     if (expiredNotes) notes.push(`${expiredNotes} expired note(s) cleared`);
 
     const cutoff = addDays(ctx.today, -SNAP_RETENTION_DAYS);
-    const old = await db.collection("snaps").where("dateKey", "<", cutoff).orderBy("dateKey").limit(SWEEP_DAYS_PER_RUN).get();
+    const sweptTo = (await db.doc(SWEEP_CURSOR).get()).data()?.dateKey as string | undefined;
+    const due = db.collection("snaps").where("dateKey", "<", cutoff).orderBy("dateKey");
+    const old = await (sweptTo ? due.startAfter(sweptTo) : due).limit(SWEEP_DAYS_PER_RUN).get();
     let removed = 0;
     let kept = 0;
     for (const day of old.docs) {
@@ -432,6 +441,8 @@ async function housekeeping(ctx: Ctx, minutes: number) {
       }
       if (remaining === 0 && !ctx.dry) await day.ref.delete();
     }
+    const lastDay = old.docs[old.docs.length - 1];
+    if (lastDay && !ctx.dry) await db.doc(SWEEP_CURSOR).set({ dateKey: lastDay.id });
     if (old.size) notes.push(`${old.size} snap day(s) before ${cutoff}: ${removed} entries removed, ${kept} kept (saved)`);
 
     let prunedRows = 0;
@@ -478,7 +489,7 @@ async function monthlyRecap(ctx: Ctx, minutes: number, pair: PairDoc) {
       favouritePing: favouritePing(pair.counters?.pingCounts, pair.recap?.pingCounts),
     });
     if (!ctx.dry) {
-      await postSystemMessageAdmin(a, "recap", line, { month: format(new Date(y, m - 1, 1), "MMMM yyyy") });
+      await chatLine(ctx, a, "recap", line, { month: format(new Date(y, m - 1, 1), "MMMM yyyy") });
       const patch: Record<string, unknown> = { recap: { month: prevMonthKey, pingCounts: pair.counters?.pingCounts ?? {} } };
       if (pair.streak) patch["streak.monthBest"] = pair.streak.count;
       await db.doc("pair/main").update(patch);
@@ -514,32 +525,46 @@ export async function GET(req: Request) {
       names[uid] = users[uid].nickname ?? uid;
     }
 
-    const ctx: Ctx = { now, dry, today: roomDateKey({ roomTz }, now), roomTz, uids, names, users, actions: [] };
+    const ctx: Ctx = { now, dry, today: roomDateKey({ roomTz }, now), roomTz, uids, names, users, actions: [], sends: 0 };
     const minutes = minutesIntoDayIn(roomTz, now);
 
-    await deliverScheduled(ctx);
-    await dailyNudge(ctx, minutes);
-    await streakRisk(ctx, minutes, pair);
-    await capsulesUnlocked(ctx);
-    await reminders(ctx, minutes, pair);
-    await verifyDates(ctx, minutes);
-    await abandonStaleGames(ctx);
-    await petHunger(ctx, pair);
-    await morningDigest(ctx, pair);
-    await monthlyRecap(ctx, minutes, pair);
-    await rulesDrift(ctx, minutes);
-    await snapSchedule(ctx, minutes, pair);
-    await snapTime(ctx, pair);
-    await housekeeping(ctx, minutes);
+    const jobs: Array<[name: string, run: () => Promise<void>]> = [
+      ["scheduled", () => deliverScheduled(ctx)],
+      ["daily-nudge", () => dailyNudge(ctx, minutes)],
+      ["streak-risk", () => streakRisk(ctx, minutes, pair)],
+      ["capsules", () => capsulesUnlocked(ctx)],
+      ["reminders", () => reminders(ctx, minutes, pair)],
+      ["verify-date", () => verifyDates(ctx, minutes)],
+      ["stale-games", () => abandonStaleGames(ctx)],
+      ["pet-hungry", () => petHunger(ctx, pair)],
+      ["digest", () => morningDigest(ctx, pair)],
+      ["recap", () => monthlyRecap(ctx, minutes, pair)],
+      ["rules-drift", () => rulesDrift(ctx, minutes)],
+      ["snap-schedule", () => snapSchedule(ctx, minutes, pair)],
+      ["snap-time", () => snapTime(ctx, pair)],
+      ["housekeeping", () => housekeeping(ctx, minutes)],
+    ];
+    // One after the other, but a job that fails doesn't take the later ones with it.
+    const failed: string[] = [];
+    for (const [name, run] of jobs) {
+      try {
+        await run();
+      } catch (err) {
+        console.error(`[api/tick] ${name}`, err);
+        failed.push(name);
+      }
+    }
+    // 500 when anything failed, so cron-job.org still shows (and reports) the run as failed.
+    const status = failed.length ? 500 : 200;
 
     // A live run answers with counts only: cron-job.org keeps response bodies in its history, and the
     // action details carry nicknames, scheduled-message text and capsule titles. Details: ?dry=1 (pnpm tick:dry).
     if (!dry) {
-      const jobs: Record<string, number> = {};
-      for (const a of ctx.actions) jobs[a.job] = (jobs[a.job] ?? 0) + 1;
-      return NextResponse.json({ ok: true, now: now.toISOString(), actions: ctx.actions.length, jobs });
+      const counts: Record<string, number> = {};
+      for (const a of ctx.actions) counts[a.job] = (counts[a.job] ?? 0) + 1;
+      return NextResponse.json({ ok: failed.length === 0, now: now.toISOString(), actions: ctx.actions.length, jobs: counts, failed }, { status });
     }
-    return NextResponse.json({ dry, now: now.toISOString(), roomTz, today: ctx.today, localMinutes: minutes, actions: ctx.actions });
+    return NextResponse.json({ dry, now: now.toISOString(), roomTz, today: ctx.today, localMinutes: minutes, actions: ctx.actions, failed }, { status });
   } catch (err) {
     console.error("[api/tick]", err);
     return NextResponse.json({ error: "server_error" }, { status: 500 });

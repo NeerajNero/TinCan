@@ -23,3 +23,10 @@ export function resolveCountdown(pair: Pick<PairDoc, "nextMeetup" | "tripsSummar
   const t = upcoming[0];
   return t ? { date: t.startDate, label: t.title, place: t.place, source: "trip", endDate: t.endDate } : null;
 }
+
+/** What the 7 / 1-day reminder counts to: a next meetup already behind us must not hide a trip that is coming up. */
+export function reminderTarget(pair: Pick<PairDoc, "nextMeetup" | "tripsSummary">, today: DateKey): CountdownTarget | null {
+  const m = pair.nextMeetup;
+  const past = Boolean(m?.date && isDateKey(m.date) && daysBetween(today, m.date) < 0);
+  return resolveCountdown(past ? { ...pair, nextMeetup: null } : pair, today);
+}

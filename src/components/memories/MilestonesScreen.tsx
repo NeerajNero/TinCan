@@ -18,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { dateKeyToLocalDate, isDateKey, roomDateKey } from "@/lib/dates";
 import { addMilestone, clearVerify, deleteMilestone, editMilestone, importFestivals, milestonesQuery, type MilestoneInput } from "@/lib/db/milestones";
 import { onSnapshot, type QueryDocumentSnapshot } from "@/lib/firebase/fs";
+import { revealRef } from "@/lib/focus";
 import { friendsSinceMilestone, sortUpcoming, toUpcoming, yearsLine, type Upcoming } from "@/lib/milestones";
 import { EFFECTS, type Effect, type MilestoneDoc } from "@/lib/types";
 
@@ -173,7 +174,7 @@ function MilestoneForm({ row, onDone }: { row: Row | null; onDone: () => void })
   }
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card ref={revealRef} className="flex flex-col gap-3">
       <div role="radiogroup" aria-label="Emoji" className="flex flex-wrap gap-1">
         {EMOJI.map((e) => (
           <button key={e} type="button" role="radio" aria-checked={emoji === e} onClick={() => setEmoji(e)} className={cn("tap grid place-items-center rounded-2xl text-2xl", emoji === e ? "bg-accent-soft" : "hover:bg-surface-2")}>

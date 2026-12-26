@@ -96,7 +96,12 @@ export function WordleScreen() {
     setDraft("");
     if (solved) haptic("success");
     else if (finished) haptic("error");
-    await saveGuesses(today, uid, next, solved, finished);
+    try {
+      await saveGuesses(today, uid, next, solved, finished);
+    } catch {
+      setDraft((d) => d || draft); // the guess wasn't used up: put it back
+      return flash("Couldn't save that — try again");
+    }
     if (solved) {
       setBurst((b) => b + 1);
       void recordTogetherEvent("word", uid);

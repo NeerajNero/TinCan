@@ -20,7 +20,7 @@ Errors go back as `{ error: "<code>" }` with 400/401/403/413/429/500; details ar
 | `POST /api/games/battleship/shot` | games (`guardFast`) | 40 / 1 | — (in-memory bucket only) | `{ gameId, cell: 0–99 }` | `{ result: hit \| miss \| sunk, finished, winnerId }`; 409 `not_playable` / `not_your_turn` / `already_shot` / `no_fleet` / `move_rejected` |
 | `DELETE /api/media` | media | 15 / 0.25 | 300 | `{ kind: "message" \| "memory" \| "journal" \| "capsule", id }` · `{ kind: "avatar" }` · legacy `{ messageId }` | `{ ok: true }` after Cloudinary destroy + Firestore update. `kind: "message"` by the sender soft-deletes for everyone; by the **recipient** it is allowed only on a `viewOnce` photo / voice note (phase 27): the asset is destroyed and `media` cleared (plus `viewedAt` if missing) while the line stays, so both bubbles read "Opened" |
 | `GET /api/rules/status` | rules | 5 / 0.05 | 50 | — | `{ live: { rtdb, firestore }, expected, checkedAt }`: the `RULES_VERSION` markers read from the live RTDB rules (admin `getRules()`) and the live Firestore rules (Firebase Rules API), each `null` when missing or unreadable, next to this build's `NEXT_PUBLIC_RULES_VERSION`. For More → Diagnostics; the tick's drift job uses the same `lib/server/rulesDrift.liveRulesStatus()` |
-| `GET /api/tick` | secret header | — | — | header `x-tick-secret`; `?dry=1` | live: `{ ok, now, actions: <count>, jobs: {job: count} }` (no names or text: cron-job.org keeps bodies); dry: full `actions[]` |
+| `GET /api/tick` | secret header | — | — | header `x-tick-secret`; `?dry=1` | live: `{ ok, now, actions: <count>, jobs: {job: count}, failed: [job] }` (no names or text: cron-job.org keeps bodies); 500 with `ok: false` when any job failed; dry: full `actions[]` |
 | `GET /api/health` | none (deliberate) | — | — | — | booleans only: Node version, which env keys are set, whether the admin SDK loads (error *name* only) |
 | `GET /serwist/sw.js` | none | — | — | — | the built service worker (Firebase public config inlined via esbuild `define`) |
 
@@ -43,22 +43,22 @@ Push types: `message, ping, lamp, test, daily-answer, daily-nudge, streak-risk, 
 
 ## `/api/tick` jobs
 
-Each job runs inside `once(ctx, job, key, body)` which checks and writes `tickLog/{key}`; time-of-day jobs fire when the room-tz minute is within a 15-minute window after the target.
+Each job runs inside `once(ctx, job, key, body)`, which claims `tickLog/{key}` with an atomic `create()` before the body runs, so overlapping ticks can't both do it (`lib/server/tickJobs.claimRun`). A body that fails before it sent anything gives the claim back, so the next tick inside the window tries again; once something was sent it never repeats. One person's failed push doesn't stop the other's, and a job that fails doesn't stop the jobs after it: its name goes into `failed`. Time-of-day jobs fire when the room-tz minute is within a 15-minute window after the target.
 
 | Job | When | Key | Does |
 | --- | --- | --- | --- |
-| deliverScheduled | every tick | `scheduled-{id}` | creates the message, sets `sentAt/messageId`, pushes `scheduled` |
+| deliverScheduled | every tick | `sentAt` on the doc | `lib/server/tickJobs.deliverOne`: one transaction creates the message and sets `sentAt/messageId`, so a message is delivered exactly once and a cancelled one never; then pushes `scheduled` |
 | dailyNudge | 20:00 | `nudge-{dateKey}` | pushes `daily-nudge` to whoever hasn't answered |
 | streakRisk | 21:00 | `streak-{dateKey}` | if exactly one checked in → `streak-risk` to the other ("…a shield will cover tonight, but say hi anyway?" when `streak.shields > 0`) |
 | capsulesUnlocked | every tick (48 h lookback) | `capsule-{id}` | pushes `capsule-unlocked` to both |
-| reminders | 09:00 | `remind-{dateKey}` | milestones today, meetup/trip in 7 or 1 days → `milestone` / `meetup` |
+| reminders | 09:00 | `remind-{dateKey}` | milestones today, meetup/trip in 7 or 1 days (`lib/meetup.reminderTarget`: a meetup date already past gives way to the nearest upcoming trip) → `milestone` / `meetup` |
 | abandonStaleGames | every tick | — | games idle 7 days → `abandoned`; finished > 6 h → `open: false`; both also remove `gamePrivate/{id}` and `gameReactions/{id}`. Pictionary rounds (their own `open` index): idle 7 days → `status: declined, open: false`; finished / declined but still listed > 6 h → `open: false`; both remove `pictionaryStrokes/{id}` |
 | petHunger | every tick, once a day | `pet-hungry-{dateKey}` | hunger hits 0 within 2 h → `petHungry` + system message |
 | verifyDates | 09:00 | `verify-date-{dateKey}` | milestones with `verify: true` whose next occurrence is exactly 7 days away (`lib/milestones.verifyDueIn`) → `milestone` push to both, "Is this date right?", url `/memories/milestones?edit={id}` |
 | morningDigest | per user, at `notif.digest.hour` in their tz | `digest-{uid}-{localDateKey}` | your-turn games / invites (RTDB `games` open index), undrawn jar notes (≤ 10), unanswered daily question, pet food/joy < 30, capsules unlocking today, milestones today, unread count, and (one read, only once today's snap minute + 2 min has passed) "📸 today's snap is still waiting for yours" → one `digest` push (`lib/digest.digestPush`), or nothing |
 | snapSchedule | from 00:05, the first tick of a day without a minute | `snap-schedule-{dateKey}` | `lib/snap.pickSnapMinute(Math.random(), minutes + 1)`: uniform in [09:00, 22:00) or what is left of it → `pair/main.snap.todayKey / todayAt`; "too late" after 22:00 |
 | snapTime | every tick once `now ≥ snap.todayAt` | `snap-push-{dateKey}` | `snap` push ("📸 Snap time! You have 2 minutes", url `/snap`) to whoever opted into the toggle (default off: the Home takeover is the prompt) |
-| housekeeping | 03:00 | `housekeeping-{dateKey}` | `users/{uid}.note` past `expiresAt` → null (`lib/notes.noteExpired`); `snaps` with `dateKey < today − 60` (≤ 20 days per run, a single-field range): entries not `savedToMemories` → `destroyAsset` + delete, the summary deleted when no entry is left; each `inbox/{uid}/items` keeps its newest 200 rows (`offset(200)` + batch delete, phase 28) |
+| housekeeping | 03:00 | `housekeeping-{dateKey}` | `users/{uid}.note` past `expiresAt` → null (`lib/notes.noteExpired`); `snaps` with `dateKey < today − 60` (≤ 20 days per run, a single-field range, carrying on after the day in `tickLog/snap-sweep`, so days kept for a saved photo never block the ones behind them): entries not `savedToMemories` → `destroyAsset` + delete, the summary deleted when no entry is left; each `inbox/{uid}/items` keeps its newest 200 rows (`offset(200)` + batch delete, phase 28) |
 | monthlyRecap | 1st of the month, 09:00 | `recap-{yyyy-MM}` | 2 `count()` on messages (senderId + createdAt range), 3 on gameResults (winnerId + endedAt range), stickers from `pair.garden`, `streak.monthBest`, favourite ping from `counters.pingCounts` − `pair.recap.pingCounts` → `recap` system line (`lib/recap.recapLine`); then resets `streak.monthBest` and snapshots the ping counts on `pair.recap`. No push |
 
 `pnpm tick:dry` calls `?dry=1` (set `TICK_URL` to target a deployment) and prints the actions without writing or sending.

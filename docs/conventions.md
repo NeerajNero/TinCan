@@ -32,7 +32,7 @@ Other habits: `"use client"` on any file using hooks; `cn()` from `lib/cn` for c
 
 TypeScript runs `strict` + `noUncheckedIndexedAccess`: index reads are `T | undefined`, so narrow (`?? fallback`, early return) rather than assert; `!` only where the index is provably in range (modulo into a static non-empty list, a permutation of the same length). ESLint also errors on `any`, incomplete hook deps and import order (`eslint --fix` sorts them: builtin, external, `@/`, relative, alphabetised, blank line between groups). `pnpm knip` must be clean: don't export what only one file uses.
 
-Errors: fire-and-forget promises end in `.catch(swallow)`; anything shown to the user goes through `errorMessage(err, fallback)` (both in `lib/swallow.ts`). Toasts come from `useToast()`; there is no second toast or error path.
+Errors: fire-and-forget promises end in `.catch(swallow)`; anything shown to the user goes through `errorMessage(err, fallback)` (both in `lib/swallow.ts`). Toasts come from `useToast()`; there is no second toast or error path. A Firebase write that nobody caught shows "That didn't work" (`components/live/ActionFailureToast`, the net under every button), so background work must end in `.catch(swallow)`. A form that opens at the top of a list takes `ref={revealRef}` (`lib/focus.ts`), since fields never scroll themselves into view; drag-to-reorder keeps a local order and saves once, on drop.
 
 ## Overlays and scrolling
 

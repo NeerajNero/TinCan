@@ -90,7 +90,6 @@ export const onDisconnect = (ref: D.DatabaseReference): D.OnDisconnect => {
  * denial is logged, then the caller's own cancel callback (if any) runs.
  */
 type Snap = (snap: D.DataSnapshot) => unknown;
-type ChildSnap = (snap: D.DataSnapshot, previousChildName?: string | null) => unknown;
 type Cancel = (error: Error) => unknown;
 type Listen<Cb> = {
   (query: D.Query, callback: Cb, cancelCallback?: Cancel): D.Unsubscribe;
@@ -109,4 +108,3 @@ function reported<Cb>(op: string, listen: Listen<Cb>): Listen<Cb> {
   }) as Listen<Cb>;
 }
 export const onValue = reported<Snap>("onValue", D.onValue);
-export const onChildAdded = reported<ChildSnap>("onChildAdded", D.onChildAdded);

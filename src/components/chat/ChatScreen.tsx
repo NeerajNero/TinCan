@@ -119,6 +119,7 @@ function Thread({ uid, tz, chatBg, friendUid, friendName, friendDoc, needsMessag
   const [once, setOnce] = useState<Message | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [schedule, setSchedule] = useState<{ open: boolean; draft: string }>({ open: false, draft: "" });
+  const [scheduledCount, setScheduledCount] = useState(0);
   const [savedToMemories, setSavedToMemories] = useState<string | null>(null);
   const [existingMemory, setExistingMemory] = useState<{ messageId: string; memoryId: string | null } | null>(null);
   const viewingPublicId = viewing?.media?.publicId ?? null;
@@ -292,6 +293,7 @@ function Thread({ uid, tz, chatBg, friendUid, friendName, friendDoc, needsMessag
         onSendSticker={(id) => void sendSticker(id).catch(swallow)}
         onSendGif={(gif) => void sendGif(gif).catch(swallow)}
         onSchedule={(draft) => setSchedule({ open: true, draft })}
+        scheduledCount={scheduledCount}
         onFocusInput={() => setLayoutTick((t) => t + 1)}
       />
       <ScheduleSheet
@@ -299,7 +301,10 @@ function Thread({ uid, tz, chatBg, friendUid, friendName, friendDoc, needsMessag
         uid={uid}
         draft={schedule.draft}
         onClose={() => setSchedule({ open: false, draft: "" })}
-        onScheduled={() => setSchedule({ open: false, draft: "" })}
+        onScheduled={() => {
+          setSchedule({ open: false, draft: "" });
+          setScheduledCount((n) => n + 1);
+        }}
       />
       <ImageViewer
         media={viewing?.media ?? null}

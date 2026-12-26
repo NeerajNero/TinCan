@@ -88,7 +88,8 @@ function CapsuleCard({ capsule, uid, now, authorName, openerName }: { capsule: C
     setBusy(true);
     setError(null);
     try {
-      if (!opened) {
+      // The author may read their own letter early; only an unlocked capsule counts as opened.
+      if (unlocked && !opened) {
         await openCapsule(capsule.id, uid);
         void recordTogetherEvent("capsule", uid);
       }

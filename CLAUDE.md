@@ -418,13 +418,14 @@ Every trivia question also carries an `explanation`. Word definitions are static
 
 ## Scheduler — `GET /api/tick`
 - Secured by header `x-tick-secret === TICK_SECRET`. cron-job.org pings it every 15 min.
-- Idempotent jobs, each writing `tickLog/{jobKey}` before sending:
-  1. Deliver `scheduled` messages whose `sendAt <= now` (create message + push).
+- Idempotent jobs, each claiming `tickLog/{jobKey}` atomically before sending (given back when the job fails before it sent
+  anything); a failing job never stops the others, and the answer is then 500 with the job names in `failed`:
+  1. Deliver `scheduled` messages whose `sendAt <= now` (message + `sentAt` in one transaction, then push).
   2. 20:00 ROOM_TZ: nudge whoever hasn't answered today's daily question.
   3. 21:00 ROOM_TZ: if exactly one user checked in today → "streak at risk" push to the other.
   4. Pet: if hunger would hit 0 within 2 h → "pet is hungry" push (once per day).
   5. Capsules whose `unlockAt` just passed → push both.
-  6. Milestones today / meetup in 7 days / 1 day → push both at 09:00 ROOM_TZ.
+  6. Milestones today / meetup (else the nearest upcoming trip) in 7 days / 1 day → push both at 09:00 ROOM_TZ.
   7. Morning digest: per user at `notif.digest.hour` in their own tz (15-min window, `tickLog`
      per user per local day): your-turn games and waiting invites (RTDB open-games index), undrawn
      jar notes (≤ 10), today's question if unanswered, the pet when food or joy < 30, capsules
@@ -807,7 +808,8 @@ of a task must say which docs were updated.
 - Every API route validates input with zod and verifies the Firebase ID token.
 - TypeScript is `strict` + `noUncheckedIndexedAccess`; ESLint errors on `any`, missing hook deps and import
   order; `pnpm knip` must report nothing. Fire-and-forget promises use `.catch(swallow)` and user-facing
-  errors go through `errorMessage()` (`src/lib/swallow.ts`). Pure logic lives in `src/lib` so `pnpm test`
+  errors go through `errorMessage()` (`src/lib/swallow.ts`); a Firebase write nobody caught shows a "That didn't work"
+  toast (`ActionFailureToast`). Pure logic lives in `src/lib` so `pnpm test`
   (vitest unit tests in `tests/unit`) can cover it; `pnpm profile:chat` measures the chat list.
 - GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, knip, unit tests and the rules tests on
   every push and PR, and the build + Playwright on pushes to main; those jobs need no secrets (placeholder env).

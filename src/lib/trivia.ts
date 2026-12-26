@@ -42,6 +42,17 @@ export interface TriviaAnswer {
   correct: boolean;
 }
 
+/** A question nobody answered in time (or that this phone never saw). */
+const TIMEOUT_ANSWER: TriviaAnswer = { choice: -1, ms: QUESTION_MS, correct: false };
+
+/**
+ * Exactly ROUND_SIZE answers, every gap a timeout. A phone that joined late or
+ * slept through a question leaves holes, and Firestore refuses `undefined`.
+ */
+export function completeAnswers(answers: ReadonlyArray<TriviaAnswer | undefined>): TriviaAnswer[] {
+  return Array.from({ length: ROUND_SIZE }, (_, i) => answers[i] ?? { ...TIMEOUT_ANSWER });
+}
+
 export function pointsFor(a: TriviaAnswer): number {
   if (!a.correct) return 0;
   const bonus = Math.round(SPEED_BONUS_MAX * Math.max(0, 1 - a.ms / QUESTION_MS));

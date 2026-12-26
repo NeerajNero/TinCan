@@ -36,8 +36,10 @@ interface ComposerProps {
   onSendVoice: (recording: Recording, viewOnce: boolean) => void;
   onSendSticker: (id: string) => void;
   onSendGif: (gif: Gif) => void;
-  /** Opens the "send later" sheet with the current draft; the parent owns the sheet. */
+  /** Opens the "send later" sheet with the current draft, which stays here until it is scheduled; the parent owns the sheet. */
   onSchedule: (draft: string) => void;
+  /** Bumped by the parent once a draft was scheduled: the text here has been used, so it is cleared. */
+  scheduledCount?: number;
   /** The textarea got focus (the keyboard is about to open). */
   onFocusInput?: () => void;
 }
@@ -61,10 +63,16 @@ export function Composer(props: ComposerProps) {
     onSendSticker,
     onSendGif,
     onSchedule,
+    scheduledCount = 0,
     onFocusInput,
   } = props;
   // The parent re-keys this component per edit target, so the initial value is enough.
   const [text, setText] = useState(() => editing?.text ?? "");
+  const [seenScheduled, setSeenScheduled] = useState(scheduledCount);
+  if (scheduledCount !== seenScheduled) {
+    setSeenScheduled(scheduledCount);
+    setText("");
+  }
   const [files, setFiles] = useState<File[]>([]);
   /** A voice note recorded but not yet sent: it sits in a preview row (duration, 👁️, discard, send). */
   const [clip, setClip] = useState<Recording | null>(null);
@@ -297,10 +305,7 @@ export function Composer(props: ComposerProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onSchedule(text);
-                      setText("");
-                    }}
+                    onClick={() => onSchedule(text)}
                     aria-label="Send later"
                     className="tap grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"
                   >
@@ -419,6 +424,16 @@ function RecordButton({
   const startX = useRef(0);
   const released = useRef(false);
   const cancelled = useRef(false);
+
+  // Leaving the chat mid-recording lets go of the microphone (a start still waiting on the prompt sees `released`).
+  useEffect(
+    () => () => {
+      released.current = true;
+      recorder.current?.cancel();
+      recorder.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (state.phase !== "recording") return;

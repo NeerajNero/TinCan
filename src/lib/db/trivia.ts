@@ -11,7 +11,7 @@
  */
 import { firebaseErrorCode } from "@/lib/diagLog";
 import { getDb, getRtdb } from "@/lib/firebase/client";
-import { addDoc, collection, doc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, updateDoc, type CollectionReference, type DocumentReference, type Firestore } from "@/lib/firebase/fs";
+import { addDoc, collection, doc, getDocs, limit, orderBy, query, runTransaction as fsTransaction, serverTimestamp, Timestamp, updateDoc, type CollectionReference, type DocumentReference, type Firestore } from "@/lib/firebase/fs";
 import { onValue, ref, remove, runTransaction, update, type Database } from "@/lib/firebase/rt";
 import { randomSeed } from "@/lib/seeded";
 import { LIVE_COUNTDOWN_MS, pickQuestionIds, totalScore, type TriviaAnswer } from "@/lib/trivia";
@@ -28,7 +28,7 @@ export interface TriviaRoundDoc {
   answers: Record<string, TriviaAnswer[]>;
   scores: Record<string, number>;
   startedAt: Timestamp | null;
-  /** Set by whoever finishes second. */
+  /** Set by whoever finishes second (`submitAnswers`). */
   finishedAt: Timestamp | null;
 }
 
@@ -71,12 +71,33 @@ export async function recentRounds(): Promise<Array<TriviaRoundDoc & { id: strin
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-/** My completed answers → doc; the second finisher stamps finishedAt. */
-export async function submitAnswers(id: string, uid: string, answers: TriviaAnswer[], otherDone: boolean): Promise<void> {
-  await updateDoc(triviaRef(id), {
-    [`answers.${uid}`]: answers,
-    [`scores.${uid}`]: totalScore(answers),
-    ...(otherDone ? { finishedAt: serverTimestamp() } : {}),
+export interface SubmitOutcome {
+  /** The other player's score when this submission completed the round, else null (they still have to play). */
+  theirScore: number | null;
+  startedAtMs: number;
+}
+
+/**
+ * My completed answers → doc, in a transaction that also reads whether the
+ * other player is done. In a live duel both phones submit in the same moment,
+ * so what a listener last showed can't decide who came second: each would see
+ * the other as unfinished and nobody would record the result. Transactions on
+ * the round are ordered, so exactly one of them finds the other's answers and
+ * stamps `finishedAt`. Rejects (offline, contested) with nothing written.
+ */
+export function submitAnswers(id: string, uid: string, answers: TriviaAnswer[], db: Firestore = getDb()): Promise<SubmitOutcome> {
+  const ref = triviaRef(id, db);
+  return fsTransaction(db, async (tx) => {
+    const round = (await tx.get(ref)).data();
+    if (!round) throw new Error("round_gone");
+    const other = round.players.find((p) => p !== uid);
+    const theirScore = other !== undefined && round.answers?.[other] ? (round.scores?.[other] ?? 0) : null;
+    tx.update(ref, {
+      [`answers.${uid}`]: answers,
+      [`scores.${uid}`]: totalScore(answers),
+      ...(theirScore !== null ? { finishedAt: serverTimestamp() } : {}),
+    });
+    return { theirScore, startedAtMs: round.startedAt?.toMillis() ?? Date.now() };
   });
 }
 

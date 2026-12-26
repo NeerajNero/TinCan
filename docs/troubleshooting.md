@@ -50,6 +50,7 @@
 | The whole UI, tab bar included, scrolls up | something made the document scrollable or focused without `preventScroll` | keep screens in the shell or `screen-fixed`; use `focusNoScroll`; run `pnpm test:e2e` |
 | `pnpm profile:chat` fails to start a worker | jsdom needs Node 22 | the config uses happy-dom; keep it |
 | Tick does nothing | wrong `x-tick-secret`, or the 15-minute window already passed and `tickLog` has the key | `pnpm tick:dry`; delete the `tickLog` doc to re-run a job |
+| Tick answers 500 with `ok: false` | one or more jobs failed; the others still ran | `failed` names them, the server log has the error; a job that had sent nothing runs again on the next tick |
 | Home countdown shows a trip not the meetup | `pair.nextMeetup` empty → nearest trip is the fallback | set the next meetup in More |
 | Radio station silent, "Tap to start audio" does nothing, or "only plays in the mobile app" | the stream URL died, moved to a new host (CSP block), or lacks CORS on desktop | see [A radio station stopped playing](#a-radio-station-stopped-playing) below |
 

@@ -7,6 +7,7 @@ import { PresenceController } from "@/components/auth/PresenceController";
 import { SetupScreen } from "@/components/auth/SetupScreen";
 import { TakenScreen } from "@/components/auth/TakenScreen";
 import { WriteFailureToasts } from "@/components/dev/WriteFailureToasts";
+import { ActionFailureToast } from "@/components/live/ActionFailureToast";
 import { LiveEventsProvider } from "@/components/live/LiveEventsProvider";
 import { PresenceProvider } from "@/components/live/PresenceProvider";
 import { PlayUsageTracker } from "@/components/play/PlayUsageTracker";
@@ -48,6 +49,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
                     <UpdateWatcher />
                     <TabPrefetcher />
                     <PlayUsageTracker />
+                    <ActionFailureToast />
                     {process.env.NODE_ENV === "development" && <WriteFailureToasts />}
                     {children}
                   </LiveEventsProvider>

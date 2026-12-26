@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { deleteViaServer } from "@/lib/db/deleteViaServer";
 import { addJournalEntry, deleteJournalEntry, editJournalEntry, JOURNAL_PAGE, journalQuery } from "@/lib/db/journal";
 import type { QueryDocumentSnapshot } from "@/lib/firebase/fs";
-import { autoFocusRef } from "@/lib/focus";
+import { autoFocusRef, revealRef } from "@/lib/focus";
 import { uploadImages } from "@/lib/media/uploadImages";
 import { errorMessage } from "@/lib/swallow";
 import { MOOD_EMOJI, type JournalDoc } from "@/lib/types";
@@ -131,7 +131,7 @@ function Composer({ uid, entry, onDone }: { uid: string; entry: Entry | null; on
   }
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card ref={revealRef} className="flex flex-col gap-3">
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, 4000))}

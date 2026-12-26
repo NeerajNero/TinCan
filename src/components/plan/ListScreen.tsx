@@ -15,6 +15,7 @@ import { usePair } from "@/hooks/usePair";
 import { cn } from "@/lib/cn";
 import { addItem, deleteItem, editItem, itemsQuery, LIST_META, reorderItems, setDone } from "@/lib/db/lists";
 import { onSnapshot, type QueryDocumentSnapshot } from "@/lib/firebase/fs";
+import { revealRef } from "@/lib/focus";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import type { ListItemDoc, ListKind } from "@/lib/types";
 
@@ -64,9 +65,9 @@ export function ListScreen({ kind }: { kind: ListKind }) {
     if (next && kind === "bucket") setBurst((b) => b + 1);
   }
 
-  function commitOrder(ids: string[]) {
-    setOrder(ids);
-    void reorderItems(kind, ids, new Map(open.map((i) => [i.id, i.order])));
+  // Saved once, on drop: a drag past five rows is one write, not five.
+  function commitOrder() {
+    if (order) void reorderItems(kind, order, new Map(open.map((i) => [i.id, i.order])));
   }
 
   const whoAdded = (id: string) => (id === uid ? me : friend);
@@ -93,9 +94,9 @@ export function ListScreen({ kind }: { kind: ListKind }) {
       {!ready && <ListSkeleton />}
       {ready && items.length === 0 && <Card className="py-8 text-center text-muted">Nothing here yet — add the first one?</Card>}
 
-      <Reorder.Group axis="y" values={openOrdered.map((i) => i.id)} onReorder={commitOrder} className="flex flex-col gap-2">
+      <Reorder.Group axis="y" values={openOrdered.map((i) => i.id)} onReorder={setOrder} className="flex flex-col gap-2">
         {openOrdered.map((item) => (
-          <Row key={item.id} item={item} who={whoAdded(item.addedBy)} onToggle={() => void toggle(item)} onEdit={() => setEditing(item)} onDelete={() => void deleteItem(kind, item.id)} />
+          <Row key={item.id} item={item} who={whoAdded(item.addedBy)} onToggle={() => void toggle(item)} onEdit={() => setEditing(item)} onDelete={() => void deleteItem(kind, item.id)} onDrop={commitOrder} />
         ))}
       </Reorder.Group>
 
@@ -124,10 +125,10 @@ export function ListScreen({ kind }: { kind: ListKind }) {
   );
 }
 
-function Row({ item, who, onToggle, onEdit, onDelete }: { item: Item; who: { photoURL: string | null; avatar?: { url: string; publicId: string } | null } | null; onToggle: () => void; onEdit: () => void; onDelete: () => void }) {
+function Row({ item, who, onToggle, onEdit, onDelete, onDrop }: { item: Item; who: { photoURL: string | null; avatar?: { url: string; publicId: string } | null } | null; onToggle: () => void; onEdit: () => void; onDelete: () => void; onDrop: () => void }) {
   const controls = useDragControls();
   return (
-    <Reorder.Item value={item.id} dragListener={false} dragControls={controls} className="card flex items-center gap-2 rounded-[20px] px-2 py-2">
+    <Reorder.Item value={item.id} dragListener={false} dragControls={controls} onDragEnd={onDrop} className="card flex items-center gap-2 rounded-[20px] px-2 py-2">
       <button type="button" onPointerDown={(e) => controls.start(e)} aria-label="Drag to reorder" className="tap grid size-9 shrink-0 cursor-grab place-items-center rounded-full text-muted touch-none active:cursor-grabbing">
         <GripVertical size={16} />
       </button>
@@ -173,7 +174,7 @@ function EditCard({ item, kind, onDone }: { item: Item; kind: ListKind; onDone: 
     }
   }
   return (
-    <Card className="flex flex-col gap-2">
+    <Card ref={revealRef} className="flex flex-col gap-2">
       <Input value={text} onChange={(e) => setText(e.target.value.slice(0, 200))} aria-label="Text" autoFocus />
       <Input value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} placeholder="Note (optional)" aria-label="Note" />
       <Input value={url} onChange={(e) => setUrl(e.target.value.slice(0, 500))} placeholder="Link (optional)" aria-label="Link" inputMode="url" />

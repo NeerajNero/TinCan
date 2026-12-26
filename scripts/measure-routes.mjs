@@ -45,7 +45,7 @@ if (!existsSync(resolve(root, ".next", "BUILD_ID"))) {
 }
 const baseline = comparePath ? JSON.parse(readFileSync(comparePath, "utf8")) : null;
 
-const server = spawn(resolve(root, "node_modules", ".bin", "next"), ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+const server = spawn(process.execPath, [resolve(root, "node_modules/next/dist/bin/next"), "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
 let serverErr = "";
 server.stderr.on("data", (d) => (serverErr += d));
 const stop = () => server.exitCode === null && server.kill("SIGTERM");

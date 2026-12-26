@@ -18,6 +18,7 @@ import { addMemories, editMemory, MEMORIES_PAGE, memoriesCol, memoriesQuery } fr
 import { placesQuery } from "@/lib/db/places";
 import { getCountFromServer } from "@/lib/firebase/fs";
 import { onSnapshot, type QueryDocumentSnapshot } from "@/lib/firebase/fs";
+import { revealRef } from "@/lib/focus";
 import { recordTogetherEvent } from "@/lib/garden";
 import { uploadImages } from "@/lib/media/uploadImages";
 import { safeCloudinary } from "@/lib/safeUrl";
@@ -207,7 +208,7 @@ function EditSheet({ memory, places, onDone }: { memory: Memory; places: Place[]
   }
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card ref={revealRef} className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <CloudImage media={memory} alt="" w={memory.w} h={memory.h} sizes="56px" className="size-14 rounded-xl object-cover" />
         <p className="font-semibold">Edit photo</p>

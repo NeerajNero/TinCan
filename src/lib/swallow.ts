@@ -11,3 +11,8 @@ export function errorMessage(err: unknown, fallback = "Something went wrong"): s
   if (err instanceof Error && err.message && !/^[a-z_]+$/.test(err.message)) return err.message;
   return fallback;
 }
+
+/** Firebase errors carry a string code (a DOMException's is a number); an RTDB transaction that gave up only says "maxretry". */
+export function isUnhandledSaveFailure(reason: unknown): boolean {
+  return reason instanceof Error && (typeof (reason as { code?: unknown }).code === "string" || reason.message === "maxretry");
+}

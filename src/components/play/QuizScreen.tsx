@@ -219,6 +219,7 @@ function TakeQuiz({ quiz, uid, nameOf }: { quiz: Quiz; uid: string; nameOf: (u: 
   const taken = quiz.takenBy?.[uid];
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const [answers, setAnswers] = useState<number[]>([]);
   const [burst, setBurst] = useState(0);
   const options = useMemo(() => {
@@ -262,17 +263,22 @@ function TakeQuiz({ quiz, uid, nameOf }: { quiz: Quiz; uid: string; nameOf: (u: 
   const done = index >= quiz.questions.length;
 
   async function next() {
-    if (picked === null) return;
+    if (picked === null || saving) return;
     const nextAnswers = [...answers, picked];
-    setAnswers(nextAnswers);
-    setPicked(null);
     if (index + 1 >= quiz.questions.length) {
       const score = nextAnswers.filter((a) => a === 0).length;
       if (score === quiz.questions.length) setBurst(1);
-      await submitQuiz(quiz.id, uid, nextAnswers, score);
+      setSaving(true);
+      try {
+        await submitQuiz(quiz.id, uid, nextAnswers, score); // a failure stays on this question, so "See score" tries again
+      } finally {
+        setSaving(false);
+      }
       void recordTogetherEvent("quiz", uid);
       void notify("yourTurn", { toUid: quiz.authorId, body: `took your quiz and scored ${score}/${quiz.questions.length} 🪞`, data: { url: `/play/quiz/${quiz.id}` } });
     }
+    setAnswers(nextAnswers);
+    setPicked(null);
     setIndex(index + 1);
   }
 
@@ -310,8 +316,8 @@ function TakeQuiz({ quiz, uid, nameOf }: { quiz: Quiz; uid: string; nameOf: (u: 
             })}
           </div>
           {picked !== null && (
-            <Button onClick={() => void next()} className="self-end px-5">
-              {index + 1 >= quiz.questions.length ? "See score" : "Next"}
+            <Button onClick={() => void next()} disabled={saving} className="self-end px-5">
+              {saving ? "Saving…" : index + 1 >= quiz.questions.length ? "See score" : "Next"}
             </Button>
           )}
         </Card>

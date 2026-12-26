@@ -42,7 +42,7 @@ function walk(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
-const files = walk(SRC).map((p) => ({ path: relative(root, p), text: readFileSync(p, "utf8") }));
+const files = walk(SRC).map((p) => ({ path: relative(root, p).replaceAll("\\", "/"), text: readFileSync(p, "utf8") }));
 const imports = (text: string, mod: string) => new RegExp(`from "${mod.replace(/[/.]/g, (c) => `\\${c}`)}"`).test(text);
 const fsFiles = files.filter((f) => imports(f.text, "@/lib/firebase/fs"));
 const rtFiles = files.filter((f) => imports(f.text, "@/lib/firebase/rt") || imports(f.text, "@/lib/rtdb"));

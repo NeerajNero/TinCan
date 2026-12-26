@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { SubHeader } from "@/components/memories/SubHeader";
 import { useToast } from "@/components/toast/ToastProvider";
@@ -43,6 +43,8 @@ export function ShareScreen() {
   const [error, setError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [title, setTitle] = useState("");
+  // Photos already in the chat: trying again after a failed upload carries on from there.
+  const sentPhotos = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -178,13 +180,14 @@ export function ShareScreen() {
                 onPick: () =>
                   run("chat", async () => {
                     const files = stash.files;
-                    for (let i = 0; i < files.length; i++) {
+                    for (let i = sentPhotos.current; i < files.length; i++) {
                       const file = files[i]!;
                       const { blob, w, h } = await compressImage(file);
                       const up = await uploadToCloudinary(blob, { kind: "image", onProgress: (f) => setProgress((i + f) / files.length) });
                       const caption = i === 0 ? comment.trim() : "";
                       const messageId = await sendMedia(uid, "image", { url: up.url, publicId: up.publicId, variants: up.variants, w: up.w ?? w, h: up.h ?? h, bytes: up.bytes }, caption);
                       await notify("message", { toUid: friendUid, body: caption ? `📷 ${caption}` : "📷 Photo", data: { messageId } });
+                      sentPhotos.current = i + 1;
                     }
                     return "/chat";
                   }),
