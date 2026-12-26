@@ -163,7 +163,7 @@ h3,
  */
 @utility snap-picture {
   aspect-ratio: var(--snap-aspect, 0.75);
-  width: min(100%, max(200px, calc((100dvh - var(--snap-chrome, 26rem) - var(--snap-extra, 0rem)) * var(--snap-aspect, 0.75))));
+  width: min(100%, max(calc(200px - var(--snap-extra, 0rem) * 0.75), calc((100dvh - var(--snap-chrome, 26rem) - var(--snap-extra, 0rem)) * var(--snap-aspect, 0.75))));
 }
 
 /* Keys and option buttons: no double-tap zoom, no selection, no long-press callout, no grey flash. */

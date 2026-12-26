@@ -234,8 +234,8 @@ export const HOWTO: Record<HowToKey, HowTo> = {
   snap: {
     title: "Daily snap",
     label: "One photo a day, same minute for both",
-    steps: ["⏰ Every day a surprise minute between 9:00 and 22:00", "📸 Open Tincan and take it in two minutes; add looks, stickers, text, doodles", "👀 Theirs stays blurred until you post; taken after two minutes says “later”", "🔥 Days you both post build a snap streak; Memories → Snaps keeps 60 days"],
-    tip: "Not now keeps a Post button on Home for the day. Save to memories keeps a snap for good.",
+    steps: ["⏰ Every day a surprise minute between 9:00 and 22:00", "📸 Take it in two minutes: one photo, a booth of four, or both cameras at once", "👀 Theirs stays blurred until you post; taken after two minutes says “later”", "🔥 Days you both post build a snap streak; Memories → Snaps keeps 60 days"],
+    tip: "Add looks, stickers, text and drawings. Not now keeps a Post button on Home.",
   },
   homeLayout: {
     title: "Home layout",

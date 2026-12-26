@@ -69,11 +69,7 @@ interface SnapCaptureProps {
   onPosted: (entry: SnapEntryDoc) => void;
   /** When the photo waiting to be posted was taken (shutter press or pick); null again on Retake. */
   onTaken?: (at: number | null) => void;
-  /** Offer Booth and Both sides by the live picture. The daily snap doesn't yet. */
-  modes?: boolean;
-  /** The test card in More: no friend, no "posted". */
-  trial?: boolean;
-  /** Tests and the test card: replaces the upload. */
+  /** Tests only: replaces the upload. */
   send?: SendSnap;
 }
 
@@ -95,12 +91,12 @@ async function finishedFile({ file, edits, art }: Shot, { frame, look }: ReturnT
 
 /**
  * Taking today's snap, shared by the Home takeover and /snap: the live camera
- * with looks (or, when it can't start, the reason plus the phone's own camera),
+ * with looks, as one photo, the booth's four or both sides (or, when it can't start, the reason plus the phone's own camera),
  * the gallery, then the photo with its look still changeable, the editor
  * (stickers, text, pen), Retake, a 60-char caption and Post. The friend's snap stays a blurred placeholder here
  * (never fetched).
  */
-export function SnapCapture({ today, uid, friendName, friendPosted, deadline, onPosted, onTaken, modes = false, trial = false, send = uploadSnap }: SnapCaptureProps) {
+export function SnapCapture({ today, uid, friendName, friendPosted, deadline, onPosted, onTaken, send = uploadSnap }: SnapCaptureProps) {
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const [facing, setFacing] = useState<CameraFacing>("environment");
@@ -169,7 +165,7 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
       const timing = snapTiming(deadline, shot.at);
       const entry = await send({ uid, today, file, caption, timing, onProgress: setProgress });
       haptic("success");
-      if (!trial) toast({ key: "snap", emoji: "📸", title: timing.onTime ? "Snap posted!" : "Posted (a little later)", body: friendPosted ? `${friendName}'s is unlocked` : `Now waiting for ${friendName}`, vibrate: false });
+      toast({ key: "snap", emoji: "📸", title: timing.onTime ? "Snap posted!" : "Posted (a little later)", body: friendPosted ? `${friendName}'s is unlocked` : `Now waiting for ${friendName}`, vibrate: false });
       onPosted(entry);
     } catch (err) {
       haptic("error");
@@ -251,7 +247,7 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
                 Retake
               </Button>
               <Button onClick={() => void post()} disabled={progress !== null} className="px-6">
-                {progress !== null ? `Posting ${Math.round(progress * 100)}%` : trial ? "See the result" : "Post"}
+                {progress !== null ? `Posting ${Math.round(progress * 100)}%` : "Post"}
               </Button>
             </div>
           )}
@@ -275,7 +271,7 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
         phoneCamera(CAMERA_FAILURE_TEXT[failure])
       ) : (
         <ErrorBoundary fallback={phoneCamera("The live camera didn't load.")}>
-          <SnapCamera looks={looks} look={look} onLook={setLook} facing={facing} onFacing={setFacing} timer={timer} onTimer={setTimer} deadline={deadline} mode={mode} onMode={modes ? setMode : null} onShot={takeSet} onNote={setNote} onFail={setFailure} onGallery={openGallery} />
+          <SnapCamera looks={looks} look={look} onLook={setLook} facing={facing} onFacing={setFacing} timer={timer} onTimer={setTimer} deadline={deadline} mode={mode} onMode={setMode} onFirst={(at) => onTaken?.(at)} onShot={takeSet} onNote={setNote} onFail={setFailure} onGallery={openGallery} />
         </ErrorBoundary>
       )}
       {error && (
@@ -284,12 +280,10 @@ export function SnapCapture({ today, uid, friendName, friendPosted, deadline, on
         </p>
       )}
 
-      {!trial && (
-        <Card className="flex items-center gap-3 py-3">
-          <BlurredSnap />
-          <p className="min-w-0 flex-1 text-sm text-muted">{friendPosted ? `${friendName} has posted · post yours to see it` : `${friendName} hasn't posted yet`}</p>
-        </Card>
-      )}
+      <Card className="flex items-center gap-3 py-3">
+        <BlurredSnap />
+        <p className="min-w-0 flex-1 text-sm text-muted">{friendPosted ? `${friendName} has posted · post yours to see it` : `${friendName} hasn't posted yet`}</p>
+      </Card>
     </div>
   );
 }

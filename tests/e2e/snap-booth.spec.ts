@@ -1,7 +1,6 @@
 /**
- * Booth and Both sides, on the /e2e/snap harness: `?modes=1` is the takeover
- * with the mode switch the daily snap doesn't pass yet, `?more=1` the test card
- * from More. The painted camera shows a colour the test sets, or, per side,
+ * Booth and Both sides in the daily snap, on the /e2e/snap harness (the real
+ * takeover, its upload replaced). The painted camera shows a colour the test sets, or, per side,
  * back: blue with a red left half; front: green with a yellow right half.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -58,9 +57,8 @@ const shutter = (page: Page) => button(page, "Take the snap");
 const started = (page: Page) => expect(page.locator("[data-snap-live=true]")).toBeVisible({ timeout: 15_000 });
 const live = (page: Page) => page.evaluate(() => (window as unknown as Stub).__live());
 const paint = (page: Page, color: string) => page.evaluate((c) => void ((window as unknown as Stub).__paint = c), color);
-async function open(page: Page, mode: "Booth" | "Both sides", query = "modes=1") {
-  await page.goto(`/e2e/snap?${query}`);
-  if (query === "more=1") await button(page, "Open the booth").click();
+async function open(page: Page, mode: "Booth" | "Both sides") {
+  await page.goto("/e2e/snap");
   await started(page);
   await button(page, mode).click();
 }
@@ -89,15 +87,8 @@ async function pixel(image: Buffer, x: number, y: number) {
   return [...data];
 }
 
-test("the daily snap has no mode switch", async ({ page }) => {
-  await page.goto("/e2e/snap");
-  await started(page);
-  await expect(page.getByRole("group", { name: "Camera mode" })).toHaveCount(0);
-  await expect(button(page, "Booth")).toHaveCount(0);
-});
-
 test("Photo stays the default beside the other modes, and the gallery is only there", async ({ page }) => {
-  await page.goto("/e2e/snap?modes=1");
+  await page.goto("/e2e/snap");
   await started(page);
   await expect(button(page, "Photo")).toHaveAttribute("aria-pressed", "true");
   await expect(button(page, "Choose from gallery")).toBeVisible();
@@ -269,28 +260,39 @@ test("the first press decides on time, however long the set takes; Retake asks o
   expect((await post(page)).onTime).toBe(true);
 });
 
-test("the card in More shows the result and never uploads", async ({ page }) => {
-  const errors = collectErrors(page);
-  const sent: string[] = [];
-  page.on("request", (r) => {
-    if (r.method() !== "GET" || /cloudinary|\/api\/|firestore|firebaseio/.test(r.url())) sent.push(`${r.method()} ${r.url()}`);
-  });
-  await open(page, "Both sides", "more=1");
-  await expect(page.getByText("Only a test, nothing is saved")).toBeVisible();
-  await expect(page.getByText(/posted yet/)).toHaveCount(0);
+test("a set can be left at any point: back, or Not now, with the camera off and nothing posted", async ({ page }) => {
+  await open(page, "Booth");
+  await button(page, "Switch to the front camera").click();
+  await button(page, "Screen light").click();
   await shutter(page).click();
-  await expect(button(page, "Move the selfie to the next corner")).toBeVisible({ timeout: 15_000 });
-  await button(page, "See the result").click();
-  const result = page.getByRole("img", { name: "The finished picture" });
-  await expect(result).toBeVisible();
-  expect(await result.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([810, 1080]);
-  await expect(page.getByText(/Snap posted|Posted \(/)).toHaveCount(0);
-  await button(page, "Take another").click();
-  await started(page);
-  await button(page, "Close").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("[data-screen-light]"), "the deadline shows on the white screen too").toContainText(/\d:\d\d/);
+  await expect(progress(page)).toHaveText("Photo 2 of 4");
+  await page.keyboard.press("Escape"); // a close request, as Android's back is
+  await expect(shutter(page)).toBeEnabled();
+  await expect(progress(page)).toHaveCount(0);
+  await expect(taken(page)).toHaveCount(0);
+
+  await shutter(page).click();
+  await expect(progress(page)).toHaveText("Photo 1 of 4");
+  await button(page, "Not now").click();
+  await expect(page.locator("[data-dismissed]")).toBeVisible();
   expect(await live(page)).toBe(0);
-  expect(sent).toEqual([]);
+  await page.waitForTimeout(4000); // past the next photo
+  await expect(page.locator("[data-dismissed]")).toBeVisible();
   expect(await page.evaluate(() => window.__snap?.length ?? 0)).toBe(0);
-  expect(errors).toEqual([]);
+});
+
+test("both sides: Not now asks once the back photo is in, and keeping it still finishes the set", async ({ page }) => {
+  await open(page, "Both sides");
+  await shutter(page).click();
+  await expect(progress(page)).toHaveText("Now your selfie");
+  await button(page, "Not now").click();
+  await expect(page.getByText("Leave without posting your photo?")).toBeVisible();
+  await button(page, "Keep it").click();
+  await expect(button(page, "Move the selfie to the next corner")).toBeVisible({ timeout: 15_000 });
+  await button(page, "Not now").click();
+  await button(page, "Leave").click();
+  await expect(page.locator("[data-dismissed]")).toBeVisible();
+  expect(await live(page)).toBe(0);
+  expect(await page.evaluate(() => window.__snap?.length ?? 0)).toBe(0);
 });

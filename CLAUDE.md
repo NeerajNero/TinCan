@@ -172,7 +172,7 @@ Open-when envelopes, Mood history (calendar for both).
   their leftover docs; dry run by default, `--yes` to apply).
 
 **More** — Profile (nickname, city, avatar), Theme, Home layout (phase 27), Notification toggles, Friends-since date,
-Next meetup, Pet name, Usage meter (today's Firestore read/write estimate), "Try the photo booth" (temporary), App build + "Check for updates",
+Next meetup, Pet name, Usage meter (today's Firestore read/write estimate), App build + "Check for updates",
 Diagnostics (incl. "Last tab switch: 420 ms (cold: no)", tap → content paint, and "Last move: 180 ms (chess, local)" / "Last shot: 1,240 ms
 (battleship, server)", tap → the board reflecting the turn through the RTDB listener; the last ten of each in the copy dump; and
 "Rules: live 207861db · expected 207861db ✓" from `GET /api/rules/status`, ✗ when the live rules lag the build), Sign out.
@@ -495,12 +495,11 @@ Every trivia question also carries an `explanation`. Word definitions are static
   invite-style Nudge (`startInvite("snap", "/snap", …)`, 2-minute cooldown). `pair.snap.streak` counts consecutive
   room-days on which both posted, bumped in a transaction by whichever client first sees both posted (Home's
   `useSnapToday`); 🔥 from 2. Home's one new listener is `snaps/{today}`.
-- **Photo booth and both sides** (being tried, not in the daily snap: `SnapCapture`'s `modes`, reached only from the temporary
-  "Try the photo booth" card in More, whose result stays in memory): a Photo / Booth / Both sides switch by the live picture.
+- **Photo booth and both sides**: a Photo (default) / Booth / Both sides switch by the daily snap's live picture.
   Booth: one press, four photos with 3-2-1 before each, two by two in a 3:4 frame whose colour is chosen after; Cancel, or
   leaving the app, drops the set. Both sides: the back photo, then the front camera by itself with 3-2-1; the selfie sits in
   a corner and a tap moves it; if it can't be taken the back photo is kept, with the reason. Looks go on each photo, never on
-  the frame. On time is the first press.
+  the frame. On time is the first press. Back stops a running set; "Not now" asks once the back photo is in.
 - **Photo editor** (`SnapEditor`, lazy; "Stickers, text and pen" on the daily snap after the shot or a picked photo): the sixteen stickers, text (six colours,
   optional background, ≤ 80 characters) and pen (three sizes) on a photo; drag, pinch or a one-finger corner button to
   resize and turn; at most 20 stickers and texts; Undo covers Clear all. Edits are plain data in fractions of the photo's
@@ -925,7 +924,8 @@ E2E_HARNESS=                         # tests only: 1 serves /e2e/* harness pages
     selector for Plan's hero and Home's card, the `event-added` push / inbox row.
 30. ✅ **Snap camera** (commits "snap: camera access and Camera check", "snap: live camera with looks") — the in-app camera
     with eight looks for the daily snap, on-time judged by the shutter, looks after the shot. Photo booth
-    and both-sides shot: built, being tried from More before they join the daily snap. (Its Camera check in More was removed once both the camera and the editor had been tried on a phone.)
+    and both-sides shot (commits "snap: photo booth and both-sides shot, to try in More", "snap: booth and both sides in the
+    daily snap"): tried from a card in More first, then moved into the daily snap; the plan is complete. (Its Camera check in More was removed once both the camera and the editor had been tried on a phone.)
 31. ✅ **Photo editor** (commit "snap: photo editor in Camera check") — stickers, text and pen with undo on a photo, first tried in
     a Camera check in More, then moved into the daily snap (commit "snap: photo editor in the daily snap").
 26. ✅ **Game input feel** (commit "phase 26") — the `GameScreen` composite (header, fitted content, docked input) on the
